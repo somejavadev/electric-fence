@@ -42,7 +42,7 @@ jobs:
         run: pytest --cov --cov-report=xml
       - name: Ruff report for SonarCloud
         run: ruff check --output-format=json --exit-zero . > ruff-report.json
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -61,7 +61,7 @@ jobs:
         run: echo "present=$PRESENT" >> "$GITHUB_OUTPUT"
       - name: SonarCloud scan
         if: steps.sonar.outputs.present == 'true'
-        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
