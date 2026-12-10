@@ -1,6 +1,7 @@
 """Contract for the Marketplace object shape the integration inventory reads."""
 
 from collections.abc import Iterator
+import dataclasses
 from types import SimpleNamespace
 
 import pytest
@@ -56,6 +57,17 @@ def _real_repo() -> IntegrationRepository:
     return repo
 
 
+def _fields(obj: object) -> dict[str, object]:
+    """Field values of Core's repository data.
+
+    Core moved `RepositoryData` from an attrs class to a slotted dataclass
+    (core#195062); slotted instances have no `__dict__` for `vars()`.
+    """
+    if dataclasses.is_dataclass(obj):
+        return {f.name: getattr(obj, f.name) for f in dataclasses.fields(obj)}
+    return dict(vars(obj))
+
+
 def _load_real(hass: HomeAssistant, manager: SimpleNamespace) -> None:
     entry = MockConfigEntry(domain="marketplace")
     entry.add_to_hass(hass)
@@ -87,7 +99,7 @@ async def test_contract_fails_on_missing_data_field(hass: HomeAssistant) -> None
     repo = _real_repo()
     _load(hass, repo)  # registered with its real data first
     repo.data = SimpleNamespace(  # type: ignore[assignment]
-        **{k: v for k, v in vars(repo.data).items() if k != "installed_commit"}
+        **{k: v for k, v in _fields(repo.data).items() if k != "installed_commit"}
     )
     reasons = check_contracts(hass, INTEGRATION_CHECKS)
     assert len(reasons) == 1
