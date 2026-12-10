@@ -50,23 +50,25 @@ async def test_diagnostics_redacts_and_has_no_personal_data(
 
     client = await hass_client_no_auth()
     headers = {"X-Forwarded-For": REMOTE_IP}
-    for _ in range(2):
-        resp = await client.post(
-            "/auth/login_flow",
-            json={
-                "client_id": CLIENT_ID,
-                "handler": ["homeassistant", None],
-                "redirect_uri": REDIRECT_URI,
-            },
-            headers=headers,
-        )
-        step = await resp.json()
-        resp = await client.post(
-            f"/auth/login_flow/{step['flow_id']}",
-            json={"client_id": CLIENT_ID, "username": USERNAME, "password": "x"},
-            headers=headers,
-        )
-        assert (await resp.json())["errors"] == {"base": "invalid_auth"}
+    # One failed login puts the username and IP in the store. Two would be
+    # merged into one row only if they fell in the worker's 1 s merge window,
+    # which a slow CI runner can miss (merging has its own tests).
+    resp = await client.post(
+        "/auth/login_flow",
+        json={
+            "client_id": CLIENT_ID,
+            "handler": ["homeassistant", None],
+            "redirect_uri": REDIRECT_URI,
+        },
+        headers=headers,
+    )
+    step = await resp.json()
+    resp = await client.post(
+        f"/auth/login_flow/{step['flow_id']}",
+        json={"client_id": CLIENT_ID, "username": USERNAME, "password": "x"},
+        headers=headers,
+    )
+    assert (await resp.json())["errors"] == {"base": "invalid_auth"}
     await flush_worker(hass)
     (row,) = store_rows(hass)
     assert (row.username_typed, row.ip) == (USERNAME, REMOTE_IP)
