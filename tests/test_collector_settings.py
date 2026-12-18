@@ -1190,15 +1190,16 @@ async def test_entry_fields_values(hass: HomeAssistant, fence: MockConfigEntry) 
     hass.config_entries.async_update_entry(
         entry, title="Renamed", pref_disable_polling=True
     )
-    await hass.config_entries.async_set_disabled_by(
-        entry.entry_id, ConfigEntryDisabler.USER
-    )
+    # Before disabling: Core 2027.1 aborts subentry flows on a disabled entry.
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, "thing"), context={"source": "user"}
     )
     assert result["type"] == "create_entry"
+    await hass.config_entries.async_set_disabled_by(
+        entry.entry_id, ConfigEntryDisabler.USER
+    )
 
-    update, disabled, subentry = await _entry_rows(hass, after=mark)
+    update, subentry, disabled = await _entry_rows(hass, after=mark)
     assert update.details["values"] == {
         "pref_disable_polling": {"before": False, "after": True},
         "title": {"before": "Mock Title", "after": "Renamed"},
