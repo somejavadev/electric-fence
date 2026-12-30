@@ -353,6 +353,23 @@ describe("ef-users", () => {
 describe("ef-settings", () => {
   const withStatus = (s: Status) => fakeApi({ status: s });
 
+  it("lists the exempt hosts, hidden while masking", async () => {
+    const s = status();
+    s.settings.exempt_hosts = ["home.example.org", "203.0.113.9"];
+    let el = await mount<EfSettings>("ef-settings", withStatus(s));
+    expect(el.shadowRoot?.textContent).toContain(
+      "home.example.org, 203.0.113.9",
+    );
+    setMaskIps(true);
+    try {
+      el = await mount<EfSettings>("ef-settings", withStatus(s));
+      expect(el.shadowRoot?.textContent).not.toContain("home.example.org");
+      expect(el.shadowRoot?.textContent).not.toContain("203.0.113.9");
+    } finally {
+      setMaskIps(false);
+    }
+  });
+
   it("says app auditing is not available on this install type", async () => {
     const s = status();
     s.apps = "not_available";

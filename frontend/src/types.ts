@@ -365,6 +365,8 @@ export interface Status {
     /** IPv6 failures and bans count per prefix of this length. */
     ipv6_prefix: number;
     exempt_local: boolean;
+    /** Host names and IP addresses that are never banned or slowed down. */
+    exempt_hosts: string[];
     username_protection: boolean;
     attack_threshold: number;
     attack_min_ips: number;

@@ -46,6 +46,7 @@ from .notifier import Notifier
 from .panel import async_register_panel, async_unregister_panel
 from .protection.backend import CoreBanBackend
 from .protection.bans import BanManager
+from .protection.exempt_hosts import ExemptHosts
 from .protection.network import normalise_ip
 from .protection.policy import IpPolicy
 from .protection.throttle import KNOWN_DEVICE_WINDOW, UsernameGuard
@@ -218,6 +219,11 @@ async def async_setup_entry(
     alerter = Alerter(hass, runtime)
     runtime.alerts = alerter
     entry.async_on_unload(alerter.async_stop)
+
+    exempt_hosts = ExemptHosts(hass, runtime)
+    runtime.exempt_hosts = exempt_hosts
+    entry.async_on_unload(exempt_hosts.async_stop)
+    exempt_hosts.async_start()
 
     bans = BanManager(hass, runtime, CoreBanBackend(hass))
     runtime.bans = bans
@@ -514,6 +520,8 @@ async def async_apply_settings(
     async_clear_tls_check_required(hass)
     # Collectors, notifier and sensor read runtime.settings on every use.
     runtime.settings = settings
+    if settings.exempt_hosts != old.exempt_hosts and runtime.exempt_hosts is not None:
+        runtime.exempt_hosts.async_refresh()
     if runtime.geo_updater is not None and (
         settings.geoip_provider != old.geoip_provider
         or settings.maxmind_account_id != old.maxmind_account_id

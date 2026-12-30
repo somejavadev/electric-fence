@@ -91,6 +91,7 @@ export const status = (attribution: string | null = null): Status => ({
     ban_repeat_offenders: false,
     ipv6_prefix: 64,
     exempt_local: false,
+    exempt_hosts: [],
     username_protection: true,
     attack_threshold: 10,
     attack_min_ips: 3,

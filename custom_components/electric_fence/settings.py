@@ -3,8 +3,48 @@
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import timedelta
+import ipaddress
 import math
+import re
 from typing import Any, Literal
+
+# A name with a dot that doesn't end in a number: "10.1" is a short form of an
+# IPv4 address to a resolver, not a name.
+_HOST_NAME = re.compile(
+    r"(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+"
+    r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?"
+)
+MAX_EXEMPT_HOSTS = 20
+
+
+def parse_exempt_hosts(value: Any) -> tuple[tuple[str, ...], bool]:
+    """Return the usable host names and IP addresses, and whether all were.
+
+    Takes the lines of the options form or a stored list.
+    """
+    if isinstance(value, str):
+        value = value.splitlines()
+    if not isinstance(value, list | tuple):
+        return (), False
+    hosts: dict[str, None] = {}
+    valid = True
+    for item in value:
+        host = item.strip().lower().rstrip(".") if isinstance(item, str) else None
+        if host == "":
+            continue
+        if host is None or not (_HOST_NAME.fullmatch(host) or _is_address(host)):
+            valid = False
+            continue
+        hosts[host] = None
+    return tuple(hosts)[:MAX_EXEMPT_HOSTS], valid and len(hosts) <= MAX_EXEMPT_HOSTS
+
+
+def _is_address(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return "%" not in value
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +74,8 @@ class Settings:
     # Local addresses (LAN, Docker, Tailscale, ...) are counted like any other
     # unless this is set. Loopback, the Supervisor and trusted proxies never are.
     exempt_local: bool = False
+    # Host names and IP addresses that are never banned or slowed down.
+    exempt_hosts: tuple[str, ...] = ()
     # IPv6 failures and bans are counted per prefix of this length.
     ipv6_prefix: int = 64
     notify_ip_banned: bool = True
@@ -141,6 +183,7 @@ class Settings:
             attack_min_ips=number("attack_min_ips", 1, 100),
             attack_window_minutes=number("attack_window_minutes", 1, 1440),
             exempt_local=flag("exempt_local"),
+            exempt_hosts=parse_exempt_hosts(options.get("exempt_hosts"))[0],
             ipv6_prefix=number("ipv6_prefix", 48, 128),
             notify_ip_banned=flag("notify_ip_banned"),
             notify_username_attack=flag("notify_username_attack"),

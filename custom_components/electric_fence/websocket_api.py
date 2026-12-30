@@ -348,6 +348,7 @@ async def ws_status(
         return
     settings = runtime.settings.to_options()
     settings["notify_targets"] = list(settings["notify_targets"])
+    settings["exempt_hosts"] = list(settings["exempt_hosts"])
     settings["forward_ca_pem_set"] = bool(settings.pop("forward_ca_pem"))
     settings["maxmind_license_key_set"] = bool(settings.pop("maxmind_license_key"))
     version = async_get_loaded_integration(hass, DOMAIN).version

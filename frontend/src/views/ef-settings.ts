@@ -3,6 +3,7 @@ import { clearCountries, fetchStatus } from "../api.ts";
 import "../components/ef-confirm-dialog.ts";
 import { navigate } from "../fire-event.ts";
 import { formatDate, visible } from "../format.ts";
+import { showHost } from "../mask.ts";
 import { strings } from "../strings.ts";
 import { viewStyles } from "../styles.ts";
 import { bdiText } from "../text.ts";
@@ -145,6 +146,12 @@ export class EfSettings extends LiveView {
           [s.repeatOffenders, onOff(v.ban_repeat_offenders)],
           [s.ipv6Prefix, `/${v.ipv6_prefix}`],
           [s.exemptLocal, onOff(v.exempt_local)],
+          [
+            s.exemptHosts,
+            v.exempt_hosts.length === 0
+              ? s.none
+              : v.exempt_hosts.map(showHost).join(", "),
+          ],
         ])}
       </section>
       <section class="card">

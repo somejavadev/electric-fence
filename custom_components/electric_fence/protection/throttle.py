@@ -201,7 +201,10 @@ class UsernameGuard:
 
     def _exempt(self, ip: str | IpAddress | None) -> bool:
         return is_exempt(
-            self._hass, ip, exempt_local=self._runtime.settings.exempt_local
+            self._hass,
+            ip,
+            exempt_local=self._runtime.settings.exempt_local,
+            hosts=self._runtime.exempt_hosts,
         )
 
     def _device(self, addr: IpAddress) -> str:

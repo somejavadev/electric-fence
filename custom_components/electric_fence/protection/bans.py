@@ -321,7 +321,10 @@ class BanManager:
             return False
         addr = normalise_ip(ip)
         if addr is None or is_exempt(
-            self._hass, addr, exempt_local=self._runtime.settings.exempt_local
+            self._hass,
+            addr,
+            exempt_local=self._runtime.settings.exempt_local,
+            hosts=self._runtime.exempt_hosts,
         ):
             return False
         if len(self._rows) >= MAX_ACTIVE_BANS:

@@ -122,6 +122,7 @@ checks**, and **Log forwarding** sections.
 | **Within**                             | The period in which they're counted, from 1 to 1440 minutes. The default is 15.                                   |
 | **Ban length**                         | Hours a ban lasts, from 0 to 8760. 0 means it never expires. The default is 24.                                   |
 | **Lengthen bans for repeat offenders** | Doubles the ban for each further ban of the same address within 30 days. The fourth is permanent. Off by default. |
+| **Never ban or slow down these hosts** | Host names and IP addresses that are exempt, one per line, up to 20 (see [IP bans](#ip-bans)).                    |
 
 **Username protection**
 
@@ -457,8 +458,19 @@ code, and a throttled attempt. Invalid tokens and blocked users don't count.
   ban. This works on bans Home Assistant added itself, too. Lifting a ban also
   resets Home Assistant's own failure counter for that address, so one more
   typo doesn't ban it again at once.
-- **Never banned.** This machine (loopback), the Supervisor, and your trusted
-  proxies.
+- **Never banned.** This machine (loopback), the Supervisor, your trusted
+  proxies, and the hosts you exempt.
+- **Exempt hosts.** At home, a login through your public address comes from
+  your own public IP address, so a few typos can ban the whole house. Enter
+  your dynamic DNS name under **Never ban or slow down these hosts** to exempt
+  it. Names are looked up when Home Assistant starts and every 5 minutes, in
+  the background, so a login never waits for DNS. If lookups fail, the last
+  address stays exempt for an hour. A name that points at a local address
+  exempts nothing, because that address can be your reverse proxy. IPv6 is
+  exempt per prefix. Failed logins from an exempt host are still recorded, but
+  anyone there can keep guessing, and whoever controls the name decides which
+  address is exempt: list only names you control. A ban that is already active
+  stays until it ends or you lift it.
 - **Local addresses.** Private ranges, 100.64.0.0/10 (including Tailscale),
   link-local and IPv6 unique-local addresses are counted and banned like any
   other: a compromised device on your network is an attacker too. Turn on
@@ -541,7 +553,8 @@ Electric Fence stores data on your Home Assistant system only. It sends
 nothing anywhere, apart from downloading the GeoIP database, doing reverse DNS
 lookups, downloading public release files from GitHub for the integration
 checks (see [Custom integration checks](#custom-integration-checks)), and
-forwarding events to the SIEM you set up. Forwarding sends usernames and IP
+forwarding events to the SIEM you set up. If you exempt host names from bans,
+it also looks those up with DNS. Forwarding sends usernames and IP
 addresses unmasked to that SIEM. Reverse DNS is on by default. It sends each
 IP address to the DNS resolver your system is configured to use. You can turn
 it off in the settings.

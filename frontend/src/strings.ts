@@ -445,6 +445,7 @@ export const strings = {
     repeatOffenders: "Lengthen bans for repeat offenders",
     ipv6Prefix: "IPv6 counted per",
     exemptLocal: "Exempt local addresses",
+    exemptHosts: "Exempt hosts",
     usernameProtection: "Username protection",
     protectUsernames: "Protect usernames",
     slowDownAfter: "Slow down after",
