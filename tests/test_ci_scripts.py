@@ -144,7 +144,11 @@ def test_install_dry_run_prints_steps() -> None:
         in out
     )
     assert "/nonexistent-ci-tmp/ha-core" in out
-    plugin = "install /nonexistent-ci-tmp/ha-core/packages/pytest-homeassistant"
+    # printf %q escapes the brackets of the extra.
+    plugin = (
+        "install /nonexistent-ci-tmp/ha-core/packages/pytest-homeassistant"
+        r"\[bluetooth\]"
+    )
     assert plugin in out
     assert "aiohasupervisor" in out
     assert "requirements_test.txt" in out
