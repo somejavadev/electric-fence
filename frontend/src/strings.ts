@@ -5,7 +5,7 @@ import type {
   IntegrationItem,
   PostureItem,
 } from "./types.ts";
-import { showIp } from "./mask.ts";
+import { showHost, showIp } from "./mask.ts";
 
 const OUTSIDE_ACTOR = "outside";
 
@@ -446,6 +446,18 @@ export const strings = {
     ipv6Prefix: "IPv6 counted per",
     exemptLocal: "Exempt local addresses",
     exemptHosts: "Exempt hosts",
+    exemptHostsHint:
+      "Never banned or slowed down. Names are looked up every 5 minutes.",
+    noExemptHosts: "No hosts are exempt.",
+    exemptHost: "Host",
+    exemptNow: "Exempt now",
+    lookedUp: "Last looked up",
+    exemptStates: {
+      ok: "OK",
+      pending: "Not looked up yet",
+      no_public_address: "No public address",
+      failing: "Lookup failing",
+    } as Record<string, string>,
     usernameProtection: "Username protection",
     protectUsernames: "Protect usernames",
     slowDownAfter: "Slow down after",
@@ -865,6 +877,13 @@ export function postureText(item: PostureItem): string {
           : "";
       const why = p.last_error === null ? "" : ` (${cut(p.last_error)})`;
       return `Forwarding logs to your log server is failing${why}. ${p.queued} ${p.queued === 1 ? "event is" : "events are"} waiting${dropped}.`;
+    }
+    case "exempt_host_failing": {
+      const hosts = "hosts" in item.params ? item.params.hosts : [];
+      if (item.level === "ok" || hosts.length === 0) {
+        return "Exempt host names can be looked up.";
+      }
+      return `Electric Fence can't look up ${hosts.length === 1 ? "an exempt host" : `${hosts.length} exempt hosts`}: ${hosts.map((h) => cut(showHost(h))).join(", ")}. An hour after the last answer, logins from there can be banned again.`;
     }
     case "integration_files_changed": {
       const list =

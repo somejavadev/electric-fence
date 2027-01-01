@@ -34,6 +34,7 @@ from .shapes import (
     ban_row_item,
     ban_view_item,
     change_item,
+    exempt_host_item,
     geo_status_item,
     integration_item,
     iso,
@@ -372,6 +373,10 @@ async def ws_status(
                 "dropped": worker.dropped,
                 "storage_errors": worker.storage_errors,
             },
+            "exempt_hosts": [
+                exempt_host_item(v)
+                for v in (runtime.exempt_hosts.views() if runtime.exempt_hosts else ())
+            ],
             "forwarding": _forwarding(runtime),
             "apps": _apps_state(hass, runtime),
         },

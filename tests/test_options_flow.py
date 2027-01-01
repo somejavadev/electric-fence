@@ -906,19 +906,20 @@ async def test_cleared_text_fields_save_empty(
 async def test_exempt_hosts_checked_and_saved(
     hass: HomeAssistant, setup_entry: MockConfigEntry
 ) -> None:
-    """A URL is refused with the text kept; names and addresses are saved."""
+    """A URL and a local address are refused; names and addresses are saved."""
     result = await _init(hass, setup_entry)
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], _submit(GENERAL, exempt_hosts="https://home.example.org")
-    )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"bans": "exempt_hosts_invalid"}
+    for wrong in ("https://home.example.org", "192.168.1.5"):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], _submit(GENERAL, exempt_hosts=wrong)
+        )
+        assert result["type"] is FlowResultType.FORM
+        assert result["errors"] == {"bans": "exempt_hosts_invalid"}
     with patch("socket.getaddrinfo", return_value=[]):
         result = await hass.config_entries.options.async_configure(
             result["flow_id"],
-            _submit(GENERAL, exempt_hosts="Home.example.org.\n\n203.0.113.9"),
+            _submit(GENERAL, exempt_hosts="Home.example.org.\n\n8.8.4.4"),
         )
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
     settings = setup_entry.runtime_data.settings
-    assert settings.exempt_hosts == ("home.example.org", "203.0.113.9")
+    assert settings.exempt_hosts == ("home.example.org", "8.8.4.4")

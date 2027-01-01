@@ -163,7 +163,7 @@
               "ban_repeat_offenders": "Double the ban for each further ban of the same address within 30 days. The fourth is permanent.",
               "ipv6_prefix": "IPv6 failures are counted, and bans enforced, per prefix of this length, from 48 to 128. One IPv6 host usually holds a whole /64, so it can't escape a ban by changing address. 128 counts single addresses.",
               "exempt_local": "Off by default: a compromised device on your network, or a Tailscale peer, is treated like any other address. Turn on to exempt LAN, Docker, Tailscale and other local addresses, as earlier versions did. Loopback, the Supervisor and trusted proxies are always exempt. If Home Assistant runs in Docker without host networking, every device on your network may share one address; turn this on there.",
-              "exempt_hosts": "One host name or IP address per line, for example your dynamic DNS name. Names are looked up every 5 minutes. Anyone at these addresses can keep guessing passwords, so list only places you trust."
+              "exempt_hosts": "One host name or public IP address per line, for example your dynamic DNS name. Names are looked up every 5 minutes. Anyone at these addresses can keep guessing passwords, so list only places you trust. Don't list a name behind a proxy service, or an address your provider shares between customers."
             }
           },
           "username_protection": {
@@ -258,7 +258,7 @@
     "error": {
       "invalid_maxmind_credentials": "MaxMind rejected the account ID or license key.",
       "cannot_connect": "Could not reach MaxMind. Check the connection and try again.",
-      "exempt_hosts_invalid": "Enter one host name or IP address per line, without a protocol or port, and at most 20.",
+      "exempt_hosts_invalid": "Enter one host name or public IP address per line, without a protocol or port, and at most 20. Local addresses have their own setting.",
       "forward_host_required": "Enter a host to forward events to.",
       "forward_ca_invalid": "The CA certificate is not valid PEM text."
     }

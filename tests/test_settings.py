@@ -125,12 +125,18 @@ def test_settings_ignored_files_list() -> None:
     [
         ("", (), True),
         ("Home.Example.org.\n a-b.example.org \n", None, True),
-        (["203.0.113.9", "2001:db8::1", "203.0.113.9"], None, True),
+        (["8.8.4.4", "2606:4700::1", "8.8.4.4"], None, True),
         ("https://home.example.org", (), False),
         ("home.example.org:8123", (), False),
         ("home", (), False),
         ("10.1", (), False),
-        ("203.0.113.0/24", (), False),
+        ("8.8.4.0/24", (), False),
+        ("192.168.1.5\n8.8.4.4", ("8.8.4.4",), False),
+        ("100.64.0.1", (), False),
+        ("127.0.0.1", (), False),
+        ("::ffff:10.0.0.1", (), False),
+        ("fd00::1", (), False),
+        ("203.0.113.9", (), False),
         ("fe80::1%eth0", (), False),
         (["home.example.org", 3], ("home.example.org",), False),
         (5, (), False),
@@ -139,12 +145,12 @@ def test_settings_ignored_files_list() -> None:
 def test_parse_exempt_hosts(
     value: object, hosts: tuple[str, ...] | None, valid: bool
 ) -> None:
-    """Names with a dot and single addresses are taken, each once."""
+    """Names with a dot and single public addresses are taken, each once."""
     if hosts is None:
         hosts = (
             ("home.example.org", "a-b.example.org")
             if isinstance(value, str)
-            else ("203.0.113.9", "2001:db8::1")
+            else ("8.8.4.4", "2606:4700::1")
         )
     assert parse_exempt_hosts(value) == (hosts, valid)
 

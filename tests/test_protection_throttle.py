@@ -274,6 +274,28 @@ async def test_ignores_exempt_uncounted_and_old(
     assert guard.active_attacks() == []
 
 
+async def test_exempt_host_counts_but_is_not_slowed(
+    hass: HomeAssistant, runtime: Runtime, guard: UsernameGuard, sleeps: list[float]
+) -> None:
+    """The owner hears of failures at an exempt host; only others wait."""
+    runtime.exempt_hosts = Mock()
+    runtime.exempt_hosts.contains = lambda addr: str(addr) == IPS[0]
+    _fail(guard, 10)
+    await hass.async_block_till_done()
+    [view] = guard.active_attacks()
+    assert (view.failures, view.ip_count) == (10, 3)
+    runtime.alerts.username_attack.assert_called_once()  # type: ignore[union-attr]
+    guard.on_attempt("admin", IPS[0], *FAIL)
+    assert guard.active_attacks()[0].failures == 11
+
+    assert await guard.async_enter("admin", IPS[0]) is None
+    assert sleeps == []
+    slot = await guard.async_enter("admin", IP)
+    assert slot is not None
+    slot.release()
+    assert len(sleeps) == 1
+
+
 async def test_mapped_ipv6_counts_as_ipv4(
     hass: HomeAssistant, guard: UsernameGuard
 ) -> None:

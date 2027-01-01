@@ -116,6 +116,7 @@ export const status = (attribution: string | null = null): Status => ({
   },
   collectors: [],
   worker: { queued: 0, dropped: 0, storage_errors: 0 },
+  exempt_hosts: [],
   forwarding: null,
   apps: "available",
 });

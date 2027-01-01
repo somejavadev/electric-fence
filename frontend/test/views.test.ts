@@ -353,18 +353,51 @@ describe("ef-users", () => {
 describe("ef-settings", () => {
   const withStatus = (s: Status) => fakeApi({ status: s });
 
-  it("lists the exempt hosts, hidden while masking", async () => {
+  it("lists the exempt hosts with their state, hidden while masking", async () => {
     const s = status();
-    s.settings.exempt_hosts = ["home.example.org", "203.0.113.9"];
+    s.exempt_hosts = [
+      {
+        host: "home.example.org",
+        state: "ok",
+        addresses: ["203.0.113.9", "2001:db8:1:2::/64"],
+        looked_up_at: "2026-10-26T00:00:00+00:00",
+      },
+      {
+        host: "office.example.org",
+        state: "failing",
+        addresses: [],
+        looked_up_at: null,
+      },
+      {
+        host: "proxy.example.org",
+        state: "no_public_address",
+        addresses: [],
+        looked_up_at: "2026-10-26T00:00:00+00:00",
+      },
+      {
+        host: "new.example.org",
+        state: "pending",
+        addresses: [],
+        looked_up_at: null,
+      },
+    ];
     let el = await mount<EfSettings>("ef-settings", withStatus(s));
-    expect(el.shadowRoot?.textContent).toContain(
-      "home.example.org, 203.0.113.9",
-    );
+    const rows = [...(el.shadowRoot?.querySelectorAll("tr") ?? [])]
+      .map((r) => r.textContent?.replace(/\s+/g, " ").trim() ?? "")
+      .filter((t) => t.includes("example.org"));
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toContain("OK 203.0.113.9, 2001:db8:1:2::/64");
+    expect(rows[1]).toContain("Lookup failing None");
+    expect(rows[2]).toContain("No public address None");
+    expect(rows[3]).toContain("Not looked up yet None");
     setMaskIps(true);
     try {
       el = await mount<EfSettings>("ef-settings", withStatus(s));
       expect(el.shadowRoot?.textContent).not.toContain("home.example.org");
       expect(el.shadowRoot?.textContent).not.toContain("203.0.113.9");
+      expect(el.shadowRoot?.textContent).toContain(
+        "203.x.x.x, 2001:db8:x:x:x:x:x:x/64",
+      );
     } finally {
       setMaskIps(false);
     }

@@ -122,7 +122,7 @@ checks**, and **Log forwarding** sections.
 | **Within**                             | The period in which they're counted, from 1 to 1440 minutes. The default is 15.                                   |
 | **Ban length**                         | Hours a ban lasts, from 0 to 8760. 0 means it never expires. The default is 24.                                   |
 | **Lengthen bans for repeat offenders** | Doubles the ban for each further ban of the same address within 30 days. The fourth is permanent. Off by default. |
-| **Never ban or slow down these hosts** | Host names and IP addresses that are exempt, one per line, up to 20 (see [IP bans](#ip-bans)).                    |
+| **Never ban or slow down these hosts** | Host names and public IP addresses that are exempt, one per line, up to 20 (see [IP bans](#ip-bans)).             |
 
 **Username protection**
 
@@ -465,12 +465,27 @@ code, and a throttled attempt. Invalid tokens and blocked users don't count.
   your dynamic DNS name under **Never ban or slow down these hosts** to exempt
   it. Names are looked up when Home Assistant starts and every 5 minutes, in
   the background, so a login never waits for DNS. If lookups fail, the last
-  address stays exempt for an hour. A name that points at a local address
-  exempts nothing, because that address can be your reverse proxy. IPv6 is
-  exempt per prefix. Failed logins from an exempt host are still recorded, but
-  anyone there can keep guessing, and whoever controls the name decides which
-  address is exempt: list only names you control. A ban that is already active
-  stays until it ends or you lift it.
+  address stays exempt for an hour. Only public addresses can be exempt: a
+  local one is refused, and a name that points at one exempts nothing, because
+  that address can be your reverse proxy. IPv6 is exempt per prefix. A ban that
+  is already active stays until it ends or you lift it.
+  - **See who is exempt.** The **Settings** tab shows each host with its state
+    and the addresses that are exempt now. The Overview tab warns when a name
+    keeps failing.
+  - **Still reported.** Failed logins from an exempt host are recorded and
+    notified like any other, and count toward
+    [username protection](#username-protection). Only the ban and the slowdown
+    are skipped.
+  - **List only names you control.** Anyone at an exempt address can keep
+    guessing, and whoever controls the name decides which address is exempt.
+  - **Names behind a CDN.** A name proxied by a service such as Cloudflare
+    points at that service, not at your home. Exempting it doesn't help you,
+    and can exempt other people's traffic that arrives through the same
+    addresses. Use a name that isn't proxied.
+  - **Shared addresses (CGNAT).** Some providers, mobile ones above all, put
+    many customers behind one public address. Exempting it exempts all of them.
+    Your connection is shared if the WAN address your router shows differs from
+    the address websites see. Don't exempt a name or address there.
 - **Local addresses.** Private ranges, 100.64.0.0/10 (including Tailscale),
   link-local and IPv6 unique-local addresses are counted and banned like any
   other: a compromised device on your network is an attacker too. Turn on
@@ -515,6 +530,7 @@ seconds. At most 3 attempts wait. Any more are refused with "Too many login
 attempts. Try again later." A known device isn't slowed down or refused: an
 address (for IPv6, its prefix) that logged in successfully as that username
 within the last 30 days. An attacker can't lock you out by filling the queue.
+Exempt hosts aren't slowed down either, but their failures count.
 Attacks show in the panel, in the **Login attack** entity, and in
 the `electric_fence_username_attack` event.
 

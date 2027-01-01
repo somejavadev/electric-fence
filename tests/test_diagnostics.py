@@ -216,7 +216,7 @@ async def test_diagnostics_hide_forwarding(
     settings = Settings(
         forward_host="siem.example",
         forward_ca_pem="PEM-TEXT",
-        exempt_hosts=("203.0.113.9",),
+        exempt_hosts=("8.8.4.4",),
     )
     entry = MockConfigEntry(domain=DOMAIN, options=settings.to_options())
     entry.add_to_hass(hass)

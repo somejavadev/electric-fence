@@ -8,9 +8,11 @@ import threading
 from typing import Any
 from unittest.mock import Mock, patch
 
+from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
+from custom_components.electric_fence import posture
 from custom_components.electric_fence.models import LoginReason, LoginResult
 from custom_components.electric_fence.protection import exempt_hosts as module
 from custom_components.electric_fence.protection.exempt_hosts import ExemptHosts
@@ -141,15 +143,18 @@ async def test_ipv6_per_prefix(
 async def test_addresses_are_not_looked_up(
     hass: HomeAssistant, runtime: Runtime, dns: Mock
 ) -> None:
-    """An IP address works at once and without DNS, a local one too."""
-    runtime.settings = replace(
-        runtime.settings, exempt_hosts=("203.0.113.9", "192.168.1.5")
-    )
+    """An IP address works at once and without DNS."""
+    runtime.settings = replace(runtime.settings, exempt_hosts=(HOME, HOME_V6))
     hosts = ExemptHosts(hass, runtime)
     hosts.async_start()
-    assert _has(hosts, "203.0.113.9")
-    assert _has(hosts, "192.168.1.5")
-    assert not _has(hosts, "192.168.1.6")
+    assert _has(hosts, HOME)
+    assert _has(hosts, HOME_V6)
+    assert not _has(hosts, MOVED)
+    assert [(v.state, v.addresses) for v in hosts.views()] == [
+        ("ok", (HOME,)),
+        ("ok", ("2606:4700:1:2::/64",)),
+    ]
+    assert hosts.keep_failing() is None
     await _settle(hass)
     dns.assert_not_called()
     hosts.async_stop()
@@ -189,6 +194,120 @@ async def test_slow_lookup_is_not_started_twice(
         release.set()
         hosts.async_stop()
     await _settle(hass)
+
+
+async def test_lookups_are_capped(
+    hass: HomeAssistant, runtime: Runtime, dns: Mock
+) -> None:
+    """Hanging lookups hold a few threads; the other names wait their turn."""
+    names = tuple(f"h{n}.example.org" for n in range(module.MAX_RUNNING + 3))
+    runtime.settings = replace(runtime.settings, exempt_hosts=names)
+    release = threading.Event()
+
+    def slow(*_args: Any, **_kwargs: Any) -> list[tuple[Any, ...]]:
+        release.wait(5)
+        return _answer(HOME)
+
+    dns.side_effect = slow
+    hosts = ExemptHosts(hass, runtime)
+    try:
+        # Past their timeout they still hold their place.
+        with patch.object(module, "LOOKUP_TIMEOUT", 0.01):
+            hosts.async_start()
+            await asyncio.sleep(0.05)
+            hosts.async_refresh()
+            await asyncio.sleep(0.05)
+        assert dns.call_count == module.MAX_RUNNING
+        states = [v.state for v in hosts.views()]
+        assert states == ["failing"] * module.MAX_RUNNING + ["pending"] * 3
+        release.set()
+        async with asyncio.timeout(5):
+            while dns.call_count < len(names):
+                await asyncio.sleep(0.01)
+        await _settle(hass)
+        assert [v.state for v in hosts.views()][-3:] == ["ok"] * 3
+        assert [c.args[0] for c in dns.call_args_list] == list(names)
+    finally:
+        release.set()
+        hosts.async_stop()
+    await _settle(hass)
+
+
+async def test_stop_starts_no_waiting_lookup(
+    hass: HomeAssistant, runtime: Runtime, dns: Mock
+) -> None:
+    """Names still waiting when Electric Fence stops are never looked up."""
+    names = tuple(f"h{n}.example.org" for n in range(module.MAX_RUNNING + 3))
+    runtime.settings = replace(runtime.settings, exempt_hosts=names)
+    release = threading.Event()
+    dns.side_effect = lambda *_a, **_k: release.wait(5) and _answer(HOME)
+    hosts = ExemptHosts(hass, runtime)
+    hosts.async_start()
+    await asyncio.sleep(0.05)
+    hosts.async_stop()
+    release.set()
+    await _settle(hass)
+    assert dns.call_count == module.MAX_RUNNING
+
+
+async def test_views(
+    hass: HomeAssistant, hosts: ExemptHosts, runtime: Runtime, dns: Mock
+) -> None:
+    """Each state shows, with what is exempt at that moment."""
+    [view] = ExemptHosts(hass, runtime).views()
+    assert (view.state, view.addresses, view.looked_up_at) == ("pending", (), None)
+    await _settle(hass)
+    [view] = hosts.views()
+    assert (view.state, view.addresses) == ("ok", (HOME,))
+    assert view.looked_up_at is not None
+    dns.side_effect = socket.gaierror
+    await _refresh(hass, hosts)
+    [failing] = hosts.views()
+    assert (failing.state, failing.addresses) == ("failing", (HOME,))
+    assert failing.looked_up_at == view.looked_up_at
+    later = module.time.monotonic() + module.MAX_AGE + 1
+    with patch.object(module.time, "monotonic", return_value=later):
+        assert hosts.views()[0].addresses == ()
+    dns.side_effect = None
+    dns.return_value = _answer("192.168.1.2")
+    await _refresh(hass, hosts)
+    [view] = hosts.views()
+    assert (view.state, view.addresses) == ("no_public_address", ())
+
+
+async def test_posture_warns_when_a_name_keeps_failing(
+    hass: HomeAssistant,
+    hosts: ExemptHosts,
+    runtime: Runtime,
+    dns: Mock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """One missed lookup is no warning; the third in a row is."""
+
+    async def items() -> list[dict[str, Any]]:
+        found = await posture.async_check(hass, runtime, Mock())
+        return [i for i in found if i["id"] == "exempt_host_failing"]
+
+    async def item() -> tuple[str, list[str]]:
+        [found] = await items()
+        return found["level"], found["params"]["hosts"]
+
+    await _settle(hass)
+    assert await item() == ("ok", [])
+    dns.side_effect = socket.gaierror
+    await _refresh(hass, hosts)
+    assert await item() == ("ok", [])
+    freezer.tick(module.REFRESH_INTERVAL)
+    await _refresh(hass, hosts)
+    assert await item() == ("ok", [])
+    freezer.tick(module.REFRESH_INTERVAL)
+    await _refresh(hass, hosts)
+    assert await item() == ("warning", [HOST])
+    dns.side_effect = None
+    await _refresh(hass, hosts)
+    assert await item() == ("ok", [])
+    runtime.settings = replace(runtime.settings, exempt_hosts=())
+    assert await items() == []
 
 
 async def test_not_banned_end_to_end(
