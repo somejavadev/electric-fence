@@ -66,7 +66,10 @@ if [[ "${DRY_RUN:-}" != "1" && ! -d "$PLUGIN_DIR" ]]; then
   echo "Core $ref has no packages/pytest-homeassistant" >&2
   exit 1
 fi
-run "${PIP[@]}" install "$PLUGIN_DIR"
+# The bluetooth extra carries Core's habluetooth pins: before 2026.12.4 that is
+# the only place they are pinned, and without them pip takes the newest
+# habluetooth, which can drop what the session-wide bluetooth fixtures patch.
+run "${PIP[@]}" install "$PLUGIN_DIR[bluetooth]"
 
 echo "== 4. install Core's pins for what the tests import but the plugin doesn't require"
 if [[ "${DRY_RUN:-}" == "1" ]]; then
