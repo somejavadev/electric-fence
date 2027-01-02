@@ -963,6 +963,18 @@ describe("posture sentences for v0.3", () => {
     ).toBe("Forwarding logs to your log server is working.");
   });
 
+  it("exempt hosts that can't be looked up", () => {
+    const text = (level: "ok" | "warning", hosts: string[]) =>
+      postureText({ id: "exempt_host_failing", level, params: { hosts } });
+    expect(text("warning", ["home.example.org"])).toBe(
+      "Electric Fence can't look up an exempt host: home.example.org. An hour after the last answer, logins from there can be banned again.",
+    );
+    expect(text("warning", ["a.example.org", "b.example.org"])).toContain(
+      "2 exempt hosts: a.example.org, b.example.org.",
+    );
+    expect(text("ok", [])).toBe("Exempt host names can be looked up.");
+  });
+
   it("integration files, health and unchecked", () => {
     expect(
       postureText({

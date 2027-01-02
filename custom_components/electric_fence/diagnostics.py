@@ -19,10 +19,11 @@ TO_REDACT = {"maxmind_account_id", "maxmind_license_key"}
 
 
 def _settings(runtime: Runtime) -> dict[str, Any]:
-    """Return the settings without secrets, the CA text or the forward host."""
+    """Return the settings without secrets, the CA text or host names."""
     options = runtime.settings.to_options()
     options.pop("forward_ca_pem", None)
     options["forward_host"] = "set" if options["forward_host"] else "empty"
+    options["exempt_hosts"] = len(options["exempt_hosts"])
     return async_redact_data(options, TO_REDACT)
 
 

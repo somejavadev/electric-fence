@@ -32,7 +32,7 @@ from homeassistant.helpers.selector import (
 from .const import DOMAIN
 from .geo.base import GeoDownloadError
 from .geo.maxmind import MaxMindProvider
-from .settings import Settings
+from .settings import Settings, parse_exempt_hosts
 
 DBIP_URL = "https://db-ip.com"
 SECTION_NAMES = (
@@ -97,6 +97,7 @@ class OptionsFlowHandler(OptionsFlow):
         current = self._current()
         shown = current.to_options()
         shown["ignored_files"] = "\n".join(current.ignored_files)
+        shown["exempt_hosts"] = "\n".join(current.exempt_hosts)
         errors: dict[str, str] = {}
         if user_input is not None:
             flat = {k: v for k, v in user_input.items() if k not in SECTION_NAMES}
@@ -104,6 +105,8 @@ class OptionsFlowHandler(OptionsFlow):
                 flat.update(user_input[name])
             shown.update(flat)
             errors = await self._forwarding_errors(flat)
+            if not parse_exempt_hosts(flat["exempt_hosts"])[1]:
+                errors["bans"] = "exempt_hosts_invalid"
         if user_input is not None and not errors:
             self._pending = {
                 **current.to_options(),
@@ -193,6 +196,7 @@ class OptionsFlowHandler(OptionsFlow):
                             **flag("ban_repeat_offenders"),
                             **number("ipv6_prefix", 48, 128),
                             **flag("exempt_local"),
+                            **text("exempt_hosts", multiline=True),
                         }
                     ),
                     {"collapsed": True},

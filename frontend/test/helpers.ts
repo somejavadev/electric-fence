@@ -91,6 +91,7 @@ export const status = (attribution: string | null = null): Status => ({
     ban_repeat_offenders: false,
     ipv6_prefix: 64,
     exempt_local: false,
+    exempt_hosts: [],
     username_protection: true,
     attack_threshold: 10,
     attack_min_ips: 3,
@@ -115,6 +116,7 @@ export const status = (attribution: string | null = null): Status => ({
   },
   collectors: [],
   worker: { queued: 0, dropped: 0, storage_errors: 0 },
+  exempt_hosts: [],
   forwarding: null,
   apps: "available",
 });

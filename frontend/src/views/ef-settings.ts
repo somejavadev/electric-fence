@@ -2,7 +2,8 @@ import { html, nothing } from "lit";
 import { clearCountries, fetchStatus } from "../api.ts";
 import "../components/ef-confirm-dialog.ts";
 import { navigate } from "../fire-event.ts";
-import { formatDate, visible } from "../format.ts";
+import { formatDate, formatTime, visible } from "../format.ts";
+import { showHost, showNetwork } from "../mask.ts";
 import { strings } from "../strings.ts";
 import { viewStyles } from "../styles.ts";
 import { bdiText } from "../text.ts";
@@ -148,6 +149,10 @@ export class EfSettings extends LiveView {
         ])}
       </section>
       <section class="card">
+        <h2>${s.exemptHosts}</h2>
+        ${this._exemptHosts(status)}
+      </section>
+      <section class="card">
         <h2>${s.usernameProtection}</h2>
         ${this._table([
           [s.protectUsernames, onOff(v.username_protection)],
@@ -207,6 +212,45 @@ export class EfSettings extends LiveView {
         }
       </section>
     `;
+  }
+
+  private _exemptHosts(status: Status) {
+    const s = strings.settings;
+    const hosts = status.exempt_hosts;
+    if (hosts.length === 0) {
+      return html`<p class="empty">${s.noExemptHosts}</p>`;
+    }
+    return html`<p class="hint">${s.exemptHostsHint}</p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">${s.exemptHost}</th>
+            <th scope="col">${s.state}</th>
+            <th scope="col">${s.exemptNow}</th>
+            <th scope="col">${s.lookedUp}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${hosts.map(
+            (h) =>
+              html`<tr>
+                <th scope="row">${bdiText(showHost(h.host), 256)}</th>
+                <td>
+                  <span
+                    class="tag ${h.state === "ok" ? "good" : h.state === "pending" ? "" : "warn"}"
+                    >${Object.hasOwn(s.exemptStates, h.state) ? s.exemptStates[h.state] : bdiText(h.state)}</span
+                  >
+                </td>
+                <td>
+                  ${h.addresses.length === 0 ? s.none : h.addresses.map((a) => showNetwork(a)).join(", ")}
+                </td>
+                <td>
+                  ${h.looked_up_at === null ? "–" : formatTime(h.looked_up_at, this.hass)}
+                </td>
+              </tr>`,
+          )}
+        </tbody>
+      </table>`;
   }
 
   private _collectors(status: Status) {

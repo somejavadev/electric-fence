@@ -4,12 +4,15 @@ from collections.abc import Mapping
 import ipaddress
 from ipaddress import IPv4Address, IPv6Address
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.hassio import get_supervisor_ip, is_hassio
 
 from ..geo.base import classify_ip
+
+if TYPE_CHECKING:
+    from .exempt_hosts import ExemptHosts
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -80,15 +83,19 @@ def _is_supervisor(hass: HomeAssistant, addr: IpAddress) -> bool:
 
 
 def is_exempt(
-    hass: HomeAssistant, ip: str | IpAddress | None, *, exempt_local: bool
+    hass: HomeAssistant,
+    ip: str | IpAddress | None,
+    *,
+    exempt_local: bool,
+    hosts: ExemptHosts | None = None,
 ) -> bool:
     """Return whether an address is never banned or slowed down.
 
     Loopback, the Supervisor and the configured trusted proxies always are.
     Other local addresses (LAN, Docker, CGNAT and Tailscale, ULA, link-local)
     only with `exempt_local`: a compromised device on the network is an
-    attacker too. An address that can't be parsed is exempt: it can't be
-    banned anyway.
+    attacker too. `hosts` are the ones the user exempts by name or address.
+    An address that can't be parsed is exempt: it can't be banned anyway.
     """
     addr = normalise_ip(ip)
     if addr is None:
@@ -99,6 +106,8 @@ def is_exempt(
     if exempt_local and classify_ip(str(addr))[1] is not None:
         return True
     if _is_supervisor(hass, addr):
+        return True
+    if hosts is not None and hosts.contains(addr):
         return True
     return any(
         addr in net for net in _trusted_networks(hass) if net.version == addr.version

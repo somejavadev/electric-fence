@@ -76,7 +76,10 @@ class IpPolicy:
 
     def _exempt(self, addr: IpAddress) -> bool:
         return is_exempt(
-            self._hass, addr, exempt_local=self._runtime.settings.exempt_local
+            self._hass,
+            addr,
+            exempt_local=self._runtime.settings.exempt_local,
+            hosts=self._runtime.exempt_hosts,
         )
 
     def _on_record(self, record: Record) -> None:

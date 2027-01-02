@@ -64,6 +64,12 @@ export const showIp = (ip: string): string =>
   masking ? maskIp(ip) : visible(ip);
 
 /** A reverse DNS host name as the panel shows it: often it spells the IP. */
+/** An address, or a prefix such as "2001:db8:1:2::/64". */
+export function showNetwork(network: string): string {
+  const [ip = "", length] = network.split("/");
+  return showIp(ip) + (length === undefined ? "" : `/${length}`);
+}
+
 export const showHost = (host: string): string =>
   masking ? HIDDEN : visible(host);
 

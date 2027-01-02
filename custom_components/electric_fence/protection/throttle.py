@@ -199,9 +199,22 @@ class UsernameGuard:
             if (addr := normalise_ip(ip)) is not None:
                 self._remember(username, addr, when)
 
-    def _exempt(self, ip: str | IpAddress | None) -> bool:
-        return is_exempt(
+    def _counted(self, ip: str | IpAddress | None) -> bool:
+        """Return whether failures from an address count toward an attack.
+
+        Those of the hosts the user exempts do, so the owner still hears about
+        them: only the slow-down is skipped there.
+        """
+        return not is_exempt(
             self._hass, ip, exempt_local=self._runtime.settings.exempt_local
+        )
+
+    def _not_slowed(self, ip: str | IpAddress | None) -> bool:
+        return is_exempt(
+            self._hass,
+            ip,
+            exempt_local=self._runtime.settings.exempt_local,
+            hosts=self._runtime.exempt_hosts,
         )
 
     def _device(self, addr: IpAddress) -> str:
@@ -293,7 +306,7 @@ class UsernameGuard:
         if reason not in COUNTED_FAILURES or (key := self.key(username)) is None:
             return
         addr = normalise_ip(ip)
-        if addr is None or self._exempt(addr):
+        if addr is None or not self._counted(addr):
             return
         assert username is not None
         ip_key = str(addr)
@@ -374,7 +387,7 @@ class UsernameGuard:
             return
         attack.user_exists |= record.user_exists is UserExists.YES
         addr = normalise_ip(record.ip)
-        if addr is not None and not self._exempt(addr):
+        if addr is not None and self._counted(addr):
             if len(attack.ips) < MAX_TRACKED:
                 attack.ips.add(str(addr))
         if record.country_code:
@@ -473,7 +486,7 @@ class UsernameGuard:
         if attack is None or not self._runtime.settings.username_protection:
             return None
         addr = normalise_ip(ip)
-        if addr is None or self._exempt(addr) or self._is_known(key, addr):
+        if addr is None or self._not_slowed(addr) or self._is_known(key, addr):
             return None
         if attack.waiting >= MAX_WAITING:
             raise Refused
