@@ -4,6 +4,7 @@ import "./ef-flag.ts";
 import { strings } from "../strings.ts";
 import { rowStyles } from "../styles.ts";
 import type { HomeAssistant, LoginItem } from "../types.ts";
+import { scoreFacts, scoreTag } from "../score.ts";
 import { showClient, showHost, showIp } from "../mask.ts";
 
 /** Country code; "local" only when the login really came from the local network. */
@@ -108,7 +109,7 @@ export class EfLoginRow extends LitElement {
         }
         <ef-flag .code=${item.country_code}></ef-flag>
         <span class="where">${where}</span>
-        ${this._newCountry(item)}
+        ${this._newCountry(item)} ${scoreTag(item.score)}
         ${
           this.detailed
             ? html`<button
@@ -200,6 +201,12 @@ export class EfLoginRow extends LitElement {
             html`<dt>${label}</dt>
               <dd>${value === null ? d.none : text(value)}</dd>`,
         )}
+        ${
+          item.score === null
+            ? nothing
+            : html`<dt>${strings.score.label}</dt>
+                <dd>${scoreFacts(item.score, this.hass)}</dd>`
+        }
         <dt>${d.state}</dt>
         <dd>${item.confirmed ? d.confirmed : d.unconfirmed}</dd>
       </dl>

@@ -26,6 +26,7 @@ import type {
   LoginFilter,
   LoginItem,
   ResultFilter,
+  ScoreItem,
   UserItem,
 } from "../types.ts";
 import { LIVE_CAP, LiveView } from "./live-view.ts";
@@ -262,6 +263,13 @@ export class EfActivity extends LiveView {
     if (matchesLogin(login, this._filters)) {
       this._live = [login, ...this._live].slice(0, LIVE_CAP);
     }
+  }
+
+  protected override _onScore(ip: string, score: ScoreItem): void {
+    const fill = (items: LoginItem[]): LoginItem[] =>
+      items.map((item) => (item.ip === ip ? { ...item, score } : item));
+    this._live = fill(this._live);
+    this._items = fill(this._items);
   }
 
   private _onFilter = (event: CustomEvent<FilterChange>): void => {

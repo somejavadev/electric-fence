@@ -89,6 +89,7 @@ async def test_diagnostics_redacts_and_has_no_personal_data(
         "worker",
         "store",
         "geo",
+        "scores",
         "protection",
         "ha_version",
     }

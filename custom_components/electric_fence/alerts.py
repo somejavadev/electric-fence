@@ -12,6 +12,7 @@ from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
+from .abuseipdb import Score
 from .attribution import auth_users
 from .const import DOMAIN
 from .failopen import FailOpen
@@ -34,6 +35,7 @@ BAN_TITLE = "Electric Fence: IP banned"
 BAN_ENDED_TITLE = "Electric Fence: ban ended"
 ATTACK_TITLE = "Electric Fence: username under attack"
 NEW_COUNTRY_TITLE = "Electric Fence: new country login"
+REPORTED_TITLE = "Electric Fence: reported address"
 HELD_TITLE = "Electric Fence"
 
 
@@ -62,6 +64,14 @@ def _attack_text(count: int) -> str:
 
 def _new_country_text(count: int) -> str:
     return _since(count, "new-country login", "new-country logins")
+
+
+def _reported_text(count: int) -> str:
+    return _since(
+        count,
+        "reported address failed to log in",
+        "reported addresses failed to log in",
+    )
 
 
 def _held_text(count: int) -> str:
@@ -163,6 +173,7 @@ class Alerter:
         self._countries = _Batch(
             self, NEW_COUNTRY_TITLE, _new_country_text, _new_country_on
         )
+        self._reported = _Batch(self, REPORTED_TITLE, _reported_text, _reported_on)
         # When recent pushes went out, for the hourly limit over all kinds.
         self._pushed: deque[datetime] = deque()
         self._held = 0
@@ -176,7 +187,13 @@ class Alerter:
     @callback
     def async_stop(self) -> None:
         """Cancel pending summaries."""
-        for batch in (self._bans, self._ended, self._attacks, self._countries):
+        for batch in (
+            self._bans,
+            self._ended,
+            self._attacks,
+            self._countries,
+            self._reported,
+        ):
             batch.stop()
         if self._unsub_held is not None:
             self._unsub_held()
@@ -207,6 +224,11 @@ class Alerter:
     def new_country(self, record: LoginAttempt) -> None:
         """Announce a login from a country not seen before."""
         self.guard.call(self._new_country, record)
+
+    @callback
+    def reported_address(self, ip: str, score: Score) -> None:
+        """Announce a failed login from an address with a high abuse score."""
+        self.guard.call(self._reported_address, ip, score)
 
     def _failed_login(self, message: str) -> None:
         if not self.settings.notify_failed_login:
@@ -256,6 +278,22 @@ class Alerter:
         message = f"{name} logged in from {country} for the first time{ip}."
         self._send(f"{DOMAIN}_new_country", NEW_COUNTRY_TITLE, message, push=False)
         self._countries.offer(_plain(message))
+
+    def _reported_address(self, ip: str, score: Score) -> None:
+        settings = self.settings
+        if not (
+            settings.abuse_scores
+            and settings.notify_reported_address
+            and score.score >= settings.reported_score
+        ):
+            return
+        reports = "1 report" if score.reports == 1 else f"{score.reports} reports"
+        message = (
+            f"{md_code(inline_text(ip))} failed to log in. AbuseIPDB gives it a "
+            f"score of {score.score} out of 100, from {reports}."
+        )
+        self._send(f"{DOMAIN}_reported_address", REPORTED_TITLE, message, push=False)
+        self._reported.offer(_plain(message))
 
     def _who(self, view: BanView) -> str:
         who = md_code(inline_text(str(view.ip)))
@@ -348,3 +386,7 @@ def _attack_on(settings: Settings) -> bool:
 
 def _new_country_on(settings: Settings) -> bool:
     return settings.notify_new_country
+
+
+def _reported_on(settings: Settings) -> bool:
+    return settings.abuse_scores and settings.notify_reported_address

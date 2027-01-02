@@ -85,7 +85,7 @@ def test_migrates_v2(tmp_path: Path) -> None:
     store = FenceStore(path)
     store.open()
     with closing(sqlite3.connect(path)) as check:
-        assert check.execute("PRAGMA user_version").fetchone()[0] == 3 == SCHEMA_VERSION
+        assert check.execute("PRAGMA user_version").fetchone()[0] == 4 == SCHEMA_VERSION
     assert len(store.query_changes(ChangeFilter(include_system=True))) == 1
     assert store.baseline("x") == (None, {})
     store.close()

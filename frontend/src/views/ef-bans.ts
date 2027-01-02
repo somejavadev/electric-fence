@@ -7,6 +7,7 @@ import "../components/ef-flag.ts";
 import { formatTime } from "../format.ts";
 import { banExpiry, strings } from "../strings.ts";
 import { dialogStyles, viewStyles } from "../styles.ts";
+import { scoreFacts, scoreTag } from "../score.ts";
 import { bdiText, fill } from "../text.ts";
 import type { BanItem, BanSource, BanState, BansPage } from "../types.ts";
 import { LiveView } from "./live-view.ts";
@@ -279,7 +280,9 @@ export class EfBans extends LiveView {
 
   private _tag(ban: BanItem) {
     return html`<span class="tags"
-      ><span class="tag">${strings.bans.sources[ban.source]}</span></span
+      >${scoreTag(ban.score)}<span class="tag"
+        >${strings.bans.sources[ban.source]}</span
+      ></span
     >`;
   }
 
@@ -325,6 +328,12 @@ export class EfBans extends LiveView {
       <dd>
         ${ban.hostname === null ? b.unknown : bdiText(showHost(ban.hostname))}
       </dd>
+      ${
+        ban.score === null
+          ? nothing
+          : html`<dt>${strings.score.label}</dt>
+              <dd>${scoreFacts(ban.score, this.hass)}</dd>`
+      }
       <dt>${b.failures}</dt>
       <dd>${count(ban.failures)}</dd>
       <dt>${b.banNumber}</dt>

@@ -4,6 +4,7 @@ Every command is admin only. The JSON shapes are documented in `shapes.py`.
 """
 
 from datetime import UTC, datetime, timedelta
+from ipaddress import ip_address, ip_network
 import logging
 from typing import Any, Literal
 
@@ -19,14 +20,23 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from . import posture, sessions
+from .abuseipdb import Score
 from .attribution import auth_users
 from .collectors.apps import AppCollector
 from .const import DOMAIN
 from .forwarding.forwarder import forwarding_state
 from .integrity.scheduler import IntegrityScheduler
-from .models import ChangeAction, ChangeKind, LoginResult, Record, SettingsChange
+from .models import (
+    ChangeAction,
+    ChangeKind,
+    LoginAttempt,
+    LoginResult,
+    Record,
+    SettingsChange,
+)
 from .protection.throttle import UsernameGuard
 from .runtime import Runtime
+from .scores import score_key
 from .shapes import (
     UserNames,
     attack_row_item,
@@ -40,6 +50,8 @@ from .shapes import (
     iso,
     login_item,
     record_event,
+    score_item,
+    scores_view_item,
 )
 from .storage import (
     FAILED_OR_BLOCKED,
@@ -157,6 +169,38 @@ def _count_changes(store: FenceStore, flt: ChangeFilter) -> int:
         before = page[-1].id
 
 
+def _fill_scores(store: FenceStore, items: list[dict[str, Any]]) -> None:
+    """Add the scores to login or ban items. Runs in the executor.
+
+    A ban on an IPv6 prefix gets the highest score of an address in it.
+    """
+    keys = {key for i in items if (key := score_key(i["ip"])) is not None}
+    found = store.scores_for(keys) if keys else {}
+    networks = {ip for i in items if (ip := i["ip"]) and "/" in ip}
+    if networks:
+        v6 = [(ip_address(ip), score) for ip, score in store.ipv6_scores().items()]
+        for network in networks:
+            net = ip_network(network, strict=False)
+            inside = [score for addr, score in v6 if addr in net]
+            if inside:
+                found[network] = max(inside, key=lambda s: s.score)
+    for item in items:
+        ip = item["ip"]
+        item["score"] = score_item(found.get(ip) or found.get(score_key(ip) or ""))
+
+
+async def _async_fill_scores(
+    hass: HomeAssistant, runtime: Runtime, items: list[dict[str, Any]]
+) -> None:
+    """Add the scores while they are on; never raises, the items stay as good."""
+    if runtime.scores is None or not runtime.scores.enabled or not items:
+        return
+    try:
+        await hass.async_add_executor_job(_fill_scores, runtime.store, items)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Address scores not read: %s", type(err).__name__)
+
+
 def _overview(store: FenceStore, now: datetime, names: UserNames) -> dict[str, Any]:
     """Collect the three record cards. Runs in the executor."""
     day = now - FAILED_WINDOW
@@ -210,6 +254,11 @@ async def ws_overview(
     result = await hass.async_add_executor_job(
         _overview, store, dt_util.utcnow(), user_names(hass)
     )
+    await _async_fill_scores(
+        hass,
+        runtime,
+        [*result["failed_24h"]["items"], *result["recent_success"]["items"]],
+    )
     result["posture"] = await posture.async_check(hass, runtime, store)
     result["protection"] = _protection(runtime)
     connection.send_result(msg["id"], result)
@@ -258,10 +307,12 @@ async def ws_logins(
     rows = await hass.async_add_executor_job(
         _query_logins, runtime.store, flt, limit, msg.get("before_id")
     )
+    items = [login_item(r, user_names(hass)) for r in rows]
+    await _async_fill_scores(hass, runtime, items)
     connection.send_result(
         msg["id"],
         {
-            "items": [login_item(r, user_names(hass)) for r in rows],
+            "items": items,
             "next_before_id": _next_before_id(rows, limit),
         },
     )
@@ -344,7 +395,7 @@ async def ws_users(
 async def ws_status(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Return version, settings (no licence key), GeoIP, collectors, worker."""
+    """Return version, settings (no keys), GeoIP, collectors, worker."""
     if (runtime := _runtime(hass, connection, msg)) is None:
         return
     settings = runtime.settings.to_options()
@@ -352,6 +403,7 @@ async def ws_status(
     settings["exempt_hosts"] = list(settings["exempt_hosts"])
     settings["forward_ca_pem_set"] = bool(settings.pop("forward_ca_pem"))
     settings["maxmind_license_key_set"] = bool(settings.pop("maxmind_license_key"))
+    settings["abuse_api_key_set"] = bool(settings.pop("abuse_api_key"))
     version = async_get_loaded_integration(hass, DOMAIN).version
     worker = runtime.worker
     connection.send_result(
@@ -377,6 +429,9 @@ async def ws_status(
                 exempt_host_item(v)
                 for v in (runtime.exempt_hosts.views() if runtime.exempt_hosts else ())
             ],
+            "scores": scores_view_item(
+                runtime.scores.view() if runtime.scores else None
+            ),
             "forwarding": _forwarding(runtime),
             "apps": _apps_state(hass, runtime),
         },
@@ -477,6 +532,7 @@ def ws_subscribe(
         connection.send_error(msg["id"], ERR_NOT_LOADED, _NOT_LOADED_MESSAGE)
         return
     msg_id: int = msg["id"]
+    scores = entry.runtime_data.scores
 
     @callback
     def _on_record(rec: Record) -> None:
@@ -489,6 +545,8 @@ def ws_subscribe(
             return
         try:
             event = record_event(rec, user_names(hass))
+            if scores is not None and isinstance(rec, LoginAttempt):
+                event["item"]["score"] = score_item(scores.known(rec.ip))
         except Exception as err:  # noqa: BLE001
             # Skip this record only; the subscription stays.
             _LOGGER.debug(
@@ -497,7 +555,15 @@ def ws_subscribe(
             return
         connection.send_message(websocket_api.event_message(msg_id, event))
 
+    @callback
+    def _on_score(ip: str, score: Score) -> None:
+        user = connection.user
+        if user.is_admin and user.is_active:
+            event = {"type": "score", "ip": ip, "score": score_item(score)}
+            connection.send_message(websocket_api.event_message(msg_id, event))
+
     remove_listener = entry.runtime_data.worker.add_listener(_on_record)
+    remove_scores = scores.add_listener(_on_score) if scores is not None else None
     closers = hass.data.setdefault(DATA_SUBSCRIPTIONS, {}).setdefault(
         entry.entry_id, set()
     )
@@ -505,6 +571,8 @@ def ws_subscribe(
     @callback
     def _unsubscribe() -> None:
         remove_listener()
+        if remove_scores is not None:
+            remove_scores()
         closers.discard(_close_on_unload)
 
     @callback
@@ -573,6 +641,7 @@ async def ws_bans(
         )
         items = [ban_row_item(r) for r in rows]
         next_before_id = rows[-1].id if len(rows) == limit else None
+    await _async_fill_scores(hass, runtime, items)
     connection.send_result(
         msg["id"],
         {

@@ -167,6 +167,10 @@ export class EfSettings extends LiveView {
         ])}
       </section>
       <section class="card">
+        <h2>${s.scores}</h2>
+        ${this._scores(status)}
+      </section>
+      <section class="card">
         <h2>${s.notifications}</h2>
         ${this._table([
           [s.notifyFailedLogin, onOff(v.notify_failed_login)],
@@ -174,6 +178,10 @@ export class EfSettings extends LiveView {
           [s.notifyUsernameAttack, onOff(v.notify_username_attack)],
           [s.notifyNewCountry, onOff(v.notify_new_country)],
           [s.notifyBanEnded, onOff(v.notify_ban_ended)],
+          [
+            s.notifyReportedAddress,
+            v.notify_reported_address ? s.fromScore(v.reported_score) : s.off,
+          ],
           [
             s.notifyTargets,
             targets.length === 0
@@ -212,6 +220,46 @@ export class EfSettings extends LiveView {
         }
       </section>
     `;
+  }
+
+  private _scores(status: Status) {
+    const s = strings.settings;
+    const scores = status.scores;
+    if (scores === null) {
+      return this._table([[s.lookUpScores, s.off]]);
+    }
+    const tone =
+      scores.state === "ok"
+        ? "good"
+        : scores.state === "key_refused" || scores.state === "failing"
+          ? "bad"
+          : "warn";
+    return this._table([
+      [s.lookUpScores, s.on],
+      [
+        s.state,
+        html`<span class="tag ${tone}"
+          >${Object.hasOwn(s.scoreStates, scores.state) ? s.scoreStates[scores.state] : bdiText(scores.state)}</span
+        >`,
+      ],
+      [
+        s.scoresToday,
+        s.scoresUsed(scores.used_today, status.settings.abuse_daily_limit),
+      ],
+      [s.queued, scores.queued],
+      ...(scores.paused_until === null
+        ? []
+        : [
+            [s.scoresAgain, formatTime(scores.paused_until, this.hass)] as [
+              string,
+              unknown,
+            ],
+          ]),
+      [
+        s.lastError,
+        scores.last_error === null ? s.none : bdiText(scores.last_error, 256),
+      ],
+    ]);
   }
 
   private _exemptHosts(status: Status) {

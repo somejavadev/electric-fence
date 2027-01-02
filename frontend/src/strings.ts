@@ -321,6 +321,16 @@ export const strings = {
     noSessions: "No sessions",
   },
   newCountry: "New country",
+  score: {
+    label: "AbuseIPDB",
+    tag: (n: number): string => `Abuse score ${n}`,
+    result: (score: number, reports: number): string =>
+      `${score} out of 100, ${reports === 1 ? "1 report" : `${reports} reports`} in 90 days.`,
+    tor: "Tor exit node.",
+    isp: "Internet provider:",
+    lastReported: (when: string): string => `Last reported ${when}.`,
+    checked: (when: string): string => `Checked ${when}.`,
+  },
   country: "Country",
   /** For a value on its own line, where "local" would start lowercase. */
   countryLocal: "Local network",
@@ -469,7 +479,21 @@ export const strings = {
     notifyUsernameAttack: "Username under attack",
     notifyNewCountry: "Login from a new country",
     notifyBanEnded: "Ban ended",
+    notifyReportedAddress: "Failed login from a reported address",
+    fromScore: (n: number): string => `From a score of ${n}`,
     notifyTargets: "Phone notifications",
+    scores: "Address scores",
+    lookUpScores: "Look up at AbuseIPDB",
+    scoreStates: {
+      ok: "Working",
+      daily_limit: "Daily limit reached",
+      rate_limited: "AbuseIPDB's limit reached",
+      failing: "Failing",
+      key_refused: "API key refused",
+    } as Record<string, string>,
+    scoresToday: "Looked up today",
+    scoresUsed: (used: number, limit: number): string => `${used} of ${limit}`,
+    scoresAgain: "Tries again",
     knownCountries: "Known countries",
     knownCountriesHint:
       "Electric Fence remembers the countries each user has logged in from, to spot a login from a new one.",
@@ -884,6 +908,15 @@ export function postureText(item: PostureItem): string {
         return "Exempt host names can be looked up.";
       }
       return `Electric Fence can't look up ${hosts.length === 1 ? "an exempt host" : `${hosts.length} exempt hosts`}: ${hosts.map((h) => cut(showHost(h))).join(", ")}. An hour after the last answer, logins from there can be banned again.`;
+    }
+    case "score_lookup_failing": {
+      const p = item.params;
+      if (item.level === "ok" || !("problem" in p)) {
+        return "Address scores can be looked up.";
+      }
+      return p.problem === "key_refused"
+        ? "AbuseIPDB refused the API key, so there are no new address scores. Enter a new key in the Electric Fence settings, or turn the scores off."
+        : `Address scores can't be looked up${p.last_error === null ? "" : ` (${cut(p.last_error)})`}. Everything else keeps working.`;
     }
     case "integration_files_changed": {
       const list =

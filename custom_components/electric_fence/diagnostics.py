@@ -1,7 +1,7 @@
 """Diagnostics for Electric Fence: status only, never records or secrets.
 
-Contains no rows, usernames or IPs. The MaxMind account ID and license key
-are redacted. An entry that is not loaded gets only its state and reason.
+Contains no rows, usernames or IPs. The MaxMind account ID, its license key and
+the AbuseIPDB key are redacted. An entry that is not loaded gets only its state and reason.
 """
 
 from typing import Any
@@ -15,7 +15,7 @@ from . import ElectricFenceConfigEntry
 from .contracts import CONTRACTS
 from .runtime import Runtime
 
-TO_REDACT = {"maxmind_account_id", "maxmind_license_key"}
+TO_REDACT = {"maxmind_account_id", "maxmind_license_key", "abuse_api_key"}
 
 
 def _settings(runtime: Runtime) -> dict[str, Any]:
@@ -51,6 +51,19 @@ def _geo(runtime: Runtime) -> dict[str, Any]:
         "provider": status.provider,
         "db_date": status.db_date.isoformat() if status.db_date else None,
         "last_error": status.last_error,
+    }
+
+
+def _scores(runtime: Runtime) -> dict[str, Any] | None:
+    """Return how the score lookups are doing; None while they are off."""
+    view = runtime.scores.view() if runtime.scores is not None else None
+    if view is None:
+        return None
+    return {
+        "state": view.state,
+        "used_today": view.used_today,
+        "queued": view.queued,
+        "last_error": view.last_error,
     }
 
 
@@ -111,6 +124,7 @@ async def async_get_config_entry_diagnostics(
         },
         "store": store,
         "geo": _geo(runtime),
+        "scores": _scores(runtime),
         "protection": _protection(runtime),
         "ha_version": runtime.ha_version,
     }

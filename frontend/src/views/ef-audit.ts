@@ -250,6 +250,10 @@ export class EfAudit extends LiveView {
     })();
   }
 
+  protected override _onScore(): void {
+    // No scores here.
+  }
+
   protected override _onLive(item: LoginItem | ChangeItem, kind: string): void {
     if (kind !== "change" || this._phase !== "ready") {
       return;
