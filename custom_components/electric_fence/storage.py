@@ -3,11 +3,12 @@
 Synchronous: call it from the executor only.
 """
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 import contextlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+import itertools
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ import sqlite3
 import threading
 from typing import Any, Final, Literal
 
+from .abuseipdb import Score
 from .models import (
     OUTSIDE_ACTOR,
     ChangeAction,
@@ -33,7 +35,7 @@ _LOGGER = logging.getLogger(__name__)
 
 _PRIVATE_FILE = 0o600
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # A `LoginFilter.result` for failed and blocked attempts together.
 FAILED_OR_BLOCKED: Final = "failed_or_blocked"
@@ -164,6 +166,19 @@ CREATE TABLE IF NOT EXISTS app_repositories (
 );
 """
 
+_SCORES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS address_scores (
+    ip TEXT PRIMARY KEY,
+    score INTEGER NOT NULL,
+    reports INTEGER NOT NULL,
+    isp TEXT,
+    tor INTEGER NOT NULL DEFAULT 0,
+    last_reported_at TEXT,
+    checked_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_score_checked ON address_scores (checked_at);
+"""
+
 _SEED_COUNTRIES = (
     "INSERT OR IGNORE INTO known_countries (user_id, country_code) "
     "SELECT DISTINCT user_id, country_code FROM login_attempts "
@@ -190,9 +205,14 @@ def _migration_v1(db: sqlite3.Connection) -> str:
 
 def _migration_v2() -> str:
     """Return the v2 to v3 script; user_version is set inside its transaction."""
+    return "BEGIN;" + _AUDIT_SCHEMA + "PRAGMA user_version = 3;" + "COMMIT;"
+
+
+def _migration_v3() -> str:
+    """Return the v3 to v4 script; user_version is set inside its transaction."""
     return (
         "BEGIN;"
-        + _AUDIT_SCHEMA
+        + _SCORES_SCHEMA
         + f"PRAGMA user_version = {int(SCHEMA_VERSION)};"
         + "COMMIT;"
     )
@@ -203,6 +223,7 @@ _LOGIN_COLUMNS = (
     "country_code, hostname, source, client_id, client_name, user_agent, url, "
     "mfa_module, confirmed, count, new_country"
 )
+_SCORE_COLUMNS = "ip, score, reports, isp, tor, last_reported_at, checked_at"
 _CHANGE_COLUMNS = (
     "id, ts, kind, action, target_id, target_name, details_json, "
     "actor_user_id, actor_name, actor_ip"
@@ -461,6 +482,17 @@ def _optional_from_text(text: str | None) -> datetime | None:
     return _from_text(text) if text is not None else None
 
 
+def _score_row(r: Sequence[Any]) -> tuple[str, Score]:
+    return r[0], Score(
+        score=r[1],
+        reports=r[2],
+        isp=r[3],
+        tor=bool(r[4]),
+        last_reported_at=_optional_from_text(r[5]),
+        checked_at=_from_text(r[6]),
+    )
+
+
 def _ban_row(r: Sequence[Any]) -> BanRow:
     return BanRow(
         id=r[0],
@@ -628,7 +660,16 @@ class FenceStore:
                         with contextlib.suppress(sqlite3.Error):
                             db.execute("ROLLBACK")
                         raise
-                db.executescript(_SCHEMA + _PROTECTION_SCHEMA + _AUDIT_SCHEMA)
+                if version == 3:
+                    try:
+                        db.executescript(_migration_v3())
+                    except BaseException:
+                        with contextlib.suppress(sqlite3.Error):
+                            db.execute("ROLLBACK")
+                        raise
+                db.executescript(
+                    _SCHEMA + _PROTECTION_SCHEMA + _AUDIT_SCHEMA + _SCORES_SCHEMA
+                )
                 db.execute(
                     "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                     ("schema_version", str(SCHEMA_VERSION)),
@@ -896,6 +937,7 @@ class FenceStore:
                         f"DELETE FROM {table} WHERE ended_at < ?",  # noqa: S608
                         (text,),
                     ).rowcount
+                db.execute("DELETE FROM address_scores WHERE checked_at < ?", (text,))
                 db.execute("COMMIT")
             except BaseException:
                 with contextlib.suppress(sqlite3.Error):
@@ -1171,6 +1213,66 @@ class FenceStore:
             params,
         )
         return [_ban_row(r) for r in rows]
+
+    def failed_ips_since(self, since: datetime, limit: int) -> list[str]:
+        """Return the addresses that failed to log in since a time, newest first."""
+        rows = self._read(
+            "SELECT ip FROM login_attempts WHERE result = ? AND ts >= ? "
+            "AND ip IS NOT NULL GROUP BY ip ORDER BY MAX(ts) DESC LIMIT ?",
+            (str(LoginResult.FAILED), _to_text(since), limit),
+        )
+        return [r[0] for r in rows]
+
+    def save_score(self, ip: str, score: Score) -> None:
+        """Keep the newest score of an address."""
+        reported = score.last_reported_at
+        self._write(
+            f"INSERT OR REPLACE INTO address_scores ({_SCORE_COLUMNS}) "  # noqa: S608
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                ip,
+                score.score,
+                score.reports,
+                score.isp,
+                int(score.tor),
+                None if reported is None else _to_text(reported),
+                _to_text(score.checked_at),
+            ),
+        )
+
+    def scores_since(self, since: datetime) -> dict[str, Score]:
+        """Return the scores looked up since a time, by address."""
+        rows = self._read(
+            f"SELECT {_SCORE_COLUMNS} FROM address_scores "  # noqa: S608
+            "WHERE checked_at >= ?",
+            (_to_text(since),),
+        )
+        return dict(_score_row(r) for r in rows)
+
+    def scores_for(self, ips: Collection[str]) -> dict[str, Score]:
+        """Return the scores of these addresses."""
+        out: dict[str, Score] = {}
+        for batch in itertools.batched(ips, _MAX_LIMIT, strict=False):
+            marks = ", ".join("?" * len(batch))
+            rows = self._read(
+                f"SELECT {_SCORE_COLUMNS} FROM address_scores "  # noqa: S608
+                f"WHERE ip IN ({marks})",
+                batch,
+            )
+            out.update(_score_row(r) for r in rows)
+        return out
+
+    def ipv6_scores(self) -> dict[str, Score]:
+        """Return every IPv6 score, for bans on a whole prefix."""
+        rows = self._read(
+            f"SELECT {_SCORE_COLUMNS} FROM address_scores "  # noqa: S608
+            "WHERE ip LIKE '%:%'"
+        )
+        return dict(_score_row(r) for r in rows)
+
+    def clear_scores(self) -> None:
+        """Delete every score."""
+        self._write("DELETE FROM address_scores")
 
     def count_bans_since(self, since: datetime) -> int:
         """Return the number of bans made since a time."""

@@ -29,6 +29,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+from .abuseipdb import AbuseIpdbError, async_key_accepted
 from .const import DOMAIN
 from .geo.base import GeoDownloadError
 from .geo.maxmind import MaxMindProvider
@@ -38,6 +39,7 @@ DBIP_URL = "https://db-ip.com"
 SECTION_NAMES = (
     "bans",
     "username_protection",
+    "scores",
     "notifications",
     "integration_checks",
     "forwarding",
@@ -90,6 +92,27 @@ class OptionsFlowHandler(OptionsFlow):
                 return {"forwarding": "forward_ca_invalid"}
         return {}
 
+    async def _scores_errors(self, flat: dict[str, Any]) -> dict[str, str]:
+        """Settle the AbuseIPDB key in `flat`; errors are keyed by the section.
+
+        An empty field keeps the saved key, which the form never shows. A new
+        key is checked first. Turning scores off forgets the key.
+        """
+        key = (flat["abuse_api_key"] or "").strip()
+        if not flat["abuse_scores"]:
+            flat["abuse_api_key"] = None
+            return {}
+        flat["abuse_api_key"] = key or self._current().abuse_api_key
+        if not flat["abuse_api_key"]:
+            return {"scores": "abuse_key_required"}
+        if not key:
+            return {}
+        try:
+            accepted = await async_key_accepted(async_get_clientsession(self.hass), key)
+        except AbuseIpdbError:
+            return {"scores": "abuse_cannot_connect"}
+        return {} if accepted else {"scores": "abuse_key_invalid"}
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -99,7 +122,9 @@ class OptionsFlowHandler(OptionsFlow):
         shown["ignored_files"] = "\n".join(current.ignored_files)
         shown["exempt_hosts"] = "\n".join(current.exempt_hosts)
         errors: dict[str, str] = {}
+        typed_key = ""
         if user_input is not None:
+            typed_key = user_input["scores"].get("abuse_api_key") or ""
             flat = {k: v for k, v in user_input.items() if k not in SECTION_NAMES}
             for name in SECTION_NAMES:
                 flat.update(user_input[name])
@@ -107,6 +132,7 @@ class OptionsFlowHandler(OptionsFlow):
             errors = await self._forwarding_errors(flat)
             if not parse_exempt_hosts(flat["exempt_hosts"])[1]:
                 errors["bans"] = "exempt_hosts_invalid"
+            errors.update(await self._scores_errors(flat))
         if user_input is not None and not errors:
             self._pending = {
                 **current.to_options(),
@@ -212,6 +238,23 @@ class OptionsFlowHandler(OptionsFlow):
                     ),
                     {"collapsed": True},
                 ),
+                probatio.Required("scores"): section(
+                    probatio.Schema(
+                        {
+                            **flag("abuse_scores"),
+                            # Only what was just typed is shown again.
+                            probatio.Optional(
+                                "abuse_api_key",
+                                default="",
+                                description={"suggested_value": typed_key},
+                            ): TextSelector(
+                                TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                            ),
+                            **number("abuse_daily_limit", 1, 10000, "addresses"),
+                        }
+                    ),
+                    {"collapsed": True},
+                ),
                 probatio.Required("notifications"): section(
                     probatio.Schema(
                         {
@@ -220,6 +263,8 @@ class OptionsFlowHandler(OptionsFlow):
                             **flag("notify_username_attack"),
                             **flag("notify_new_country"),
                             **flag("notify_ban_ended"),
+                            **flag("notify_reported_address"),
+                            **number("reported_score", 1, 100),
                             probatio.Required(
                                 "ha_login_notification",
                                 default=shown["ha_login_notification"],

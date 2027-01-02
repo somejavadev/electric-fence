@@ -33,6 +33,7 @@ export function login(over: Partial<LoginItem> = {}): LoginItem {
     confirmed: false,
     count: 1,
     new_country: false,
+    score: null,
     ...over,
   };
 }
@@ -100,6 +101,11 @@ export const status = (attribution: string | null = null): Status => ({
     notify_username_attack: true,
     notify_new_country: true,
     notify_ban_ended: false,
+    abuse_scores: false,
+    abuse_api_key_set: false,
+    abuse_daily_limit: 200,
+    notify_reported_address: false,
+    reported_score: 75,
     mask_ips: false,
     notify_targets: [],
     maxmind_license_key_set: false,
@@ -117,6 +123,7 @@ export const status = (attribution: string | null = null): Status => ({
   collectors: [],
   worker: { queued: 0, dropped: 0, storage_errors: 0 },
   exempt_hosts: [],
+  scores: null,
   forwarding: null,
   apps: "available",
 });
@@ -163,6 +170,7 @@ export function ban(over: Partial<BanItem> = {}): BanItem {
     ended_at: null,
     end_reason: null,
     ended_by_name: null,
+    score: null,
     ...over,
   };
 }

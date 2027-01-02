@@ -74,6 +74,9 @@ async def async_check(
     async def exempt_hosts() -> list[PostureItem]:
         return _exempt_host_failing(runtime)
 
+    async def scores() -> list[PostureItem]:
+        return _score_lookup_failing(runtime)
+
     async def integrations() -> list[PostureItem]:
         return _integration_checks(runtime)
 
@@ -87,6 +90,7 @@ async def async_check(
         ("storage_error", storage),
         ("forwarding_failing", forwarding),
         ("exempt_host_failing", exempt_hosts),
+        ("score_lookup_failing", scores),
         ("integration_checks", integrations),
     ]
     items: list[PostureItem] = []
@@ -257,6 +261,21 @@ def _exempt_host_failing(runtime: Runtime) -> list[PostureItem]:
     if hosts is None or (failing := hosts.keep_failing()) is None:
         return []
     return [_item("exempt_host_failing", "warning" if failing else "ok", hosts=failing)]
+
+
+def _score_lookup_failing(runtime: Runtime) -> list[PostureItem]:
+    scores = runtime.scores
+    if scores is None or (view := scores.view()) is None:
+        return []
+    problem = scores.problem()
+    return [
+        _item(
+            "score_lookup_failing",
+            "warning" if problem else "ok",
+            problem=problem,
+            last_error=view.last_error,
+        )
+    ]
 
 
 def _integration_checks(runtime: Runtime) -> list[PostureItem]:

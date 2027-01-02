@@ -64,6 +64,7 @@ from .repairs import (
     async_sync_integration_issues,
 )
 from .runtime import Runtime
+from .scores import Scores
 from .settings import Settings
 from .storage import (
     SCHEMA_VERSION,
@@ -224,6 +225,16 @@ async def async_setup_entry(
     runtime.exempt_hosts = exempt_hosts
     entry.async_on_unload(exempt_hosts.async_stop)
     exempt_hosts.async_start()
+
+    scores = Scores(hass, runtime)
+    runtime.scores = scores
+    entry.async_on_unload(scores.async_stop)
+    entry.async_on_unload(worker.add_listener(scores.on_record))
+
+    async def _async_start_scores(_hass: HomeAssistant) -> None:
+        await scores.async_start()
+
+    entry.async_on_unload(async_at_started(hass, _async_start_scores))
 
     bans = BanManager(hass, runtime, CoreBanBackend(hass))
     runtime.bans = bans
@@ -522,6 +533,14 @@ async def async_apply_settings(
     runtime.settings = settings
     if settings.exempt_hosts != old.exempt_hosts and runtime.exempt_hosts is not None:
         runtime.exempt_hosts.async_refresh()
+    if runtime.scores is not None:
+        if (settings.abuse_scores, settings.abuse_api_key) != (
+            old.abuse_scores,
+            old.abuse_api_key,
+        ):
+            await runtime.scores.async_apply_settings()
+        elif settings.abuse_daily_limit != old.abuse_daily_limit:
+            runtime.scores.async_limit_changed()
     if runtime.geo_updater is not None and (
         settings.geoip_provider != old.geoip_provider
         or settings.maxmind_account_id != old.maxmind_account_id

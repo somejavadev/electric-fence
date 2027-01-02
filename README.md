@@ -51,6 +51,8 @@ Screenshots are coming.
   [Send events to a SIEM](#send-events-to-a-siem)).
 - Lets you filter the Audit and Activity tabs and download what you see (see
   [Filter and download](#filter-and-download)).
+- Optionally shows how often others reported the addresses that fail to log in
+  (see [Address scores](#address-scores)). Off by default.
 - Shows everything in an admin-only panel with Overview, Activity, Users,
   Bans, Audit, and Settings tabs. The panel shows country flags, which are
   bundled with it and loaded from your own Home Assistant.
@@ -133,6 +135,14 @@ checks**, and **Log forwarding** sections.
 | **From at least**     | Different addresses the failures must come from, from 1 to 100. The default is 3.             |
 | **Within**            | The period in which they're counted, from 1 to 1440 minutes. The default is 15.               |
 
+**Address scores**
+
+| Setting               | What it does                                                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Look up scores**    | Sends the public address of each failed login to AbuseIPDB and shows its score (see [Address scores](#address-scores)). Off by default. |
+| **AbuseIPDB API key** | The key from your own AbuseIPDB account. It is checked before saving and never shown again. Leave it empty to keep the saved key.       |
+| **Lookups a day**     | The most addresses to look up in one day, from 1 to 10000. The default is 200.                                                          |
+
 **Notifications**
 
 Turning a notification off stops only the message. Events, the panel, the
@@ -146,6 +156,8 @@ audit log, and the entities are unaffected.
 | **Username under attack**                   | A message when a username is being guessed from many addresses. On by default.                                                      |
 | **Login from a new country**                | A message when someone logs in from a country not seen before. On by default.                                                       |
 | **Ban ended**                               | A message when a ban expires or is lifted. Off by default.                                                                          |
+| **Failed login from a reported address**    | A message when an address with a high abuse score fails to log in. Needs address scores. Off by default.                            |
+| **Reported from score**                     | The score from which an address counts as reported, from 1 to 100. The default is 75.                                               |
 | **Phone notifications**                     | Notify entities, such as phones, that also receive these messages.                                                                  |
 
 **Integration checks**
@@ -542,6 +554,37 @@ successful login from a country a user hasn't used before fires
 country is learned silently. Logins with no country (GeoIP off) and logins from the local network are
 ignored.
 
+### Address scores
+
+[AbuseIPDB](https://www.abuseipdb.com) collects reports about addresses that
+attack others, and gives each address a score from 0 (never reported) to 100.
+Electric Fence can look up the addresses that fail to log in, so you can tell a
+known attacker from a family member who mistyped a password.
+
+This is off by default, and while it is off nothing is sent to AbuseIPDB. To
+use it, create a free account at AbuseIPDB, make an API key, and turn on
+**Look up scores** in the **Address scores** section of the settings.
+
+- **What is sent.** Only the public IP address of a failed login, with your key.
+  Never a username, and never a local address or one of your exempt hosts.
+  Turning it on also looks up the failed logins of the last 24 hours. Checking a
+  new key asks about `127.0.0.1`.
+- **Where it shows.** On the **Activity** and **Bans** tabs, and with the failed
+  logins on **Overview**. Select **Details**, or the ban, for the number of
+  reports, the internet provider and whether it is a Tor exit node. A ban on an IPv6
+  prefix shows the highest score in it. Downloads hold the score too.
+- **How often.** An address is looked up at most once in 24 hours, one at a time
+  and after the login is stored, so logins never wait for it. Past **Lookups a
+  day** the rest waits until midnight UTC, when AbuseIPDB starts counting again.
+- **When it fails.** The **Settings** tab shows how the lookups are doing. The
+  **Overview** tab warns when AbuseIPDB refuses the key or can't be reached for
+  half an hour. Everything else keeps working.
+- **What it doesn't do.** A score never bans or slows down anyone. An address
+  without reports can still be an attacker, and a reported one can belong to many
+  people, for example at a mobile provider or a VPN.
+
+Turning it off forgets the key and deletes the stored scores.
+
 ### Notifications
 
 Choose which events send a message in the **Notifications** section of the
@@ -549,8 +592,8 @@ settings. Messages appear as persistent notifications. Add notify entities
 (such as the Home Assistant companion app on your phone) to **Phone
 notifications** to get them there too.
 
-Each kind of message (failed logins, bans, ended bans, username attacks and
-new-country logins) reaches your phone at most once every 10 minutes. The
+Each kind of message (failed logins, bans, ended bans, username attacks,
+new-country logins and reported addresses) reaches your phone at most once every 10 minutes. The
 persistent notification always shows the latest. Events in between are summed
 up in one message, for example "3 addresses banned since the last message".
 On top of that, at most 6 messages an hour reach your phone in total, so a
@@ -570,7 +613,9 @@ nothing anywhere, apart from downloading the GeoIP database, doing reverse DNS
 lookups, downloading public release files from GitHub for the integration
 checks (see [Custom integration checks](#custom-integration-checks)), and
 forwarding events to the SIEM you set up. If you exempt host names from bans,
-it also looks those up with DNS. Forwarding sends usernames and IP
+it also looks those up with DNS. If you turn on
+[address scores](#address-scores), it sends the public addresses of failed
+logins to AbuseIPDB. Forwarding sends usernames and IP
 addresses unmasked to that SIEM. Reverse DNS is on by default. It sends each
 IP address to the DNS resolver your system is configured to use. You can turn
 it off in the settings.

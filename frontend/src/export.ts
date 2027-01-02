@@ -183,6 +183,7 @@ export const activityCsv = (items: LoginItem[], truncated = false): string =>
       "mfa_module",
       "new_country",
       "count",
+      "abuse_score",
     ],
     items.map((i) => [
       i.ts,
@@ -200,6 +201,7 @@ export const activityCsv = (items: LoginItem[], truncated = false): string =>
       i.mfa_module,
       i.new_country,
       i.count,
+      i.score?.score,
     ]),
     capNote(truncated),
   );

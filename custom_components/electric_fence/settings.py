@@ -75,12 +75,19 @@ class Settings:
     exempt_local: bool = False
     # Host names and public IP addresses that are never banned or slowed down.
     exempt_hosts: tuple[str, ...] = ()
+    # Off by default: it sends the addresses of failed logins to AbuseIPDB.
+    abuse_scores: bool = False
+    abuse_api_key: str | None = None
+    abuse_daily_limit: int = 200
     # IPv6 failures and bans are counted per prefix of this length.
     ipv6_prefix: int = 64
     notify_ip_banned: bool = True
     notify_username_attack: bool = True
     notify_new_country: bool = True
     notify_ban_ended: bool = False
+    notify_reported_address: bool = False
+    # The score from which an address counts as reported.
+    reported_score: int = 75
     notify_targets: tuple[str, ...] = ()
     verify_files: bool = True
     ignored_files: tuple[str, ...] = ()
@@ -183,11 +190,16 @@ class Settings:
             attack_window_minutes=number("attack_window_minutes", 1, 1440),
             exempt_local=flag("exempt_local"),
             exempt_hosts=parse_exempt_hosts(options.get("exempt_hosts"))[0],
+            abuse_scores=flag("abuse_scores"),
+            abuse_api_key=text("abuse_api_key"),
+            abuse_daily_limit=number("abuse_daily_limit", 1, 10000),
             ipv6_prefix=number("ipv6_prefix", 48, 128),
             notify_ip_banned=flag("notify_ip_banned"),
             notify_username_attack=flag("notify_username_attack"),
             notify_new_country=flag("notify_new_country"),
             notify_ban_ended=flag("notify_ban_ended"),
+            notify_reported_address=flag("notify_reported_address"),
+            reported_score=number("reported_score", 1, 100),
             notify_targets=targets(),
             verify_files=flag("verify_files"),
             ignored_files=ignored(),

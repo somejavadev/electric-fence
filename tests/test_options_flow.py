@@ -14,6 +14,7 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant.typing import ClientSessionGenerator
 from yarl import URL
 
+from custom_components.electric_fence.abuseipdb import CHECK_URL
 from custom_components.electric_fence.geo.maxmind import DOWNLOAD_URL
 from custom_components.electric_fence.models import (
     ChangeAction,
@@ -47,6 +48,7 @@ SECTIONS = {
         "attack_min_ips",
         "attack_window_minutes",
     ),
+    "scores": ("abuse_scores", "abuse_api_key", "abuse_daily_limit"),
     "notifications": (
         "notify_failed_login",
         "ha_login_notification",
@@ -54,6 +56,8 @@ SECTIONS = {
         "notify_username_attack",
         "notify_new_country",
         "notify_ban_ended",
+        "notify_reported_address",
+        "reported_score",
         "notify_targets",
     ),
     "integration_checks": (
@@ -84,6 +88,8 @@ TOP_LEVEL = (
 def _nest(flat: dict[str, Any]) -> dict[str, Any]:
     """Group flat settings the way the options form submits them."""
     flat = dict(flat)
+    # The saved key is never shown; an empty field keeps it.
+    flat["abuse_api_key"] = flat.get("abuse_api_key") or ""
     for key in ("ignored_files", "exempt_hosts"):
         if not isinstance(flat.get(key, ""), str):
             flat[key] = "\n".join(flat[key])
@@ -136,6 +142,7 @@ async def test_options_defaults_shown(
         del expected[k]
     expected["ignored_files"] = ""
     expected["exempt_hosts"] = ""
+    expected["abuse_api_key"] = ""
     expected["notify_targets"] = []
     assert defaults == expected
     assert {
@@ -145,6 +152,7 @@ async def test_options_defaults_shown(
     } == {
         "bans": True,
         "username_protection": True,
+        "scores": True,
         "notifications": False,
         "integration_checks": True,
         "forwarding": True,
@@ -923,3 +931,49 @@ async def test_exempt_hosts_checked_and_saved(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     settings = setup_entry.runtime_data.settings
     assert settings.exempt_hosts == ("home.example.org", "8.8.4.4")
+
+
+async def _configure(
+    hass: HomeAssistant, entry: MockConfigEntry, **changes: Any
+) -> dict[str, Any]:
+    form = await _init(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"], _submit(GENERAL, **changes)
+    )
+    await hass.async_block_till_done()
+    return result
+
+
+async def test_abuse_key_checked_kept_and_forgotten(
+    hass: HomeAssistant,
+    setup_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    """A new key is checked; an empty field keeps it; off forgets it."""
+    result = await _configure(hass, setup_entry, abuse_scores=True)
+    assert result["errors"] == {"scores": "abuse_key_required"}
+    for status, error in ((401, "abuse_key_invalid"), (500, "abuse_cannot_connect")):
+        aioclient_mock.clear_requests()
+        aioclient_mock.get(CHECK_URL, status=status)
+        result = await _configure(
+            hass, setup_entry, abuse_scores=True, abuse_api_key="wrong"
+        )
+        assert result["errors"] == {"scores": error}
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(CHECK_URL, json={"data": {"abuseConfidenceScore": 0}})
+    result = await _configure(
+        hass, setup_entry, abuse_scores=True, abuse_api_key=" my-key "
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert setup_entry.options["abuse_api_key"] == "my-key"
+    assert aioclient_mock.call_count == 1
+
+    form = await _init(hass, setup_entry)
+    assert "my-key" not in repr(form["data_schema"].schema)
+    await _configure(hass, setup_entry, abuse_scores=True, abuse_daily_limit=50)
+    assert setup_entry.options["abuse_api_key"] == "my-key"
+    assert setup_entry.runtime_data.settings.abuse_daily_limit == 50
+    assert aioclient_mock.call_count == 1
+
+    await _configure(hass, setup_entry)
+    assert setup_entry.options["abuse_api_key"] is None

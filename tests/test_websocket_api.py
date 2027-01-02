@@ -42,7 +42,7 @@ from homeassistant.util import dt as dt_util
 from tests.helpers import create_hass_user, flush_worker, login_flow
 
 # Stored fields plus `user_name`, resolved when the item is built.
-LOGIN_KEYS = {f.name for f in fields(LoginRow)} | {"user_name"}
+LOGIN_KEYS = {f.name for f in fields(LoginRow)} | {"user_name", "score"}
 CHANGE_KEYS = {f.name for f in fields(ChangeRow)}
 COMMANDS = (
     "electric_fence/overview",
@@ -774,6 +774,7 @@ BAN_KEYS = {
     "ended_at",
     "end_reason",
     "ended_by_name",
+    "score",
 }
 ATTACK_KEYS = {
     "username",

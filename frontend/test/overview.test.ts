@@ -975,6 +975,25 @@ describe("posture sentences for v0.3", () => {
     expect(text("ok", [])).toBe("Exempt host names can be looked up.");
   });
 
+  it("address scores that can't be looked up", () => {
+    const text = (
+      level: "ok" | "warning",
+      problem: "key_refused" | "failing" | null,
+      last_error: string | null = null,
+    ) =>
+      postureText({
+        id: "score_lookup_failing",
+        level,
+        params: { problem, last_error },
+      });
+    expect(text("ok", null)).toBe("Address scores can be looked up.");
+    expect(text("warning", "key_refused")).toContain("refused the API key");
+    expect(text("warning", "failing", "HTTP 500")).toBe(
+      "Address scores can't be looked up (HTTP 500). Everything else keeps working.",
+    );
+    expect(text("warning", "failing")).toContain("looked up. Everything");
+  });
+
   it("integration files, health and unchecked", () => {
     expect(
       postureText({

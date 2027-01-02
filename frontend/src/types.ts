@@ -64,6 +64,21 @@ export interface LoginItem {
   count: number;
   /** A confirmed success from a country this user never logged in from. */
   new_country: boolean;
+  /** Null without one, or while scores are off. */
+  score: ScoreItem | null;
+}
+
+/** What AbuseIPDB knew about an address when it was asked. */
+export interface ScoreItem {
+  /** 0 to 100. */
+  score: number;
+  /** In the last 90 days. */
+  reports: number;
+  /** Raw text from AbuseIPDB: render as text only. */
+  isp: string | null;
+  tor: boolean;
+  last_reported_at: string | null;
+  checked_at: string;
 }
 
 export type KnownChangeKind =
@@ -206,6 +221,11 @@ export type PostureItem =
     >
   /** Exempt host names whose lookups keep failing. */
   | PostureBase<"exempt_host_failing", { hosts: string[] }>
+  /** Looking up abuse scores keeps failing; left out while scores are off. */
+  | PostureBase<
+      "score_lookup_failing",
+      { problem: "key_refused" | "failing" | null; last_error: string | null }
+    >
   /** Domains whose files differ from the official copy. */
   | PostureBase<"integration_files_changed", { integrations: string[] }>
   | PostureBase<
@@ -268,6 +288,8 @@ export interface BanItem {
   end_reason: BanEndReason | null;
   /** Who unbanned it; null when not by a user. */
   ended_by_name: string | null;
+  /** For a ban on an IPv6 prefix, the highest score in it. */
+  score: ScoreItem | null;
 }
 
 export type BanState = "active" | "history";
@@ -377,6 +399,12 @@ export interface Status {
     notify_username_attack: boolean;
     notify_new_country: boolean;
     notify_ban_ended: boolean;
+    abuse_scores: boolean;
+    abuse_api_key_set: boolean;
+    abuse_daily_limit: number;
+    notify_reported_address: boolean;
+    /** The score from which an address counts as reported. */
+    reported_score: number;
     /** The panel masks addresses and host names; the data stays complete. */
     mask_ips: boolean;
     /** Notify entity IDs. */
@@ -391,6 +419,8 @@ export interface Status {
   collectors: { name: string; enabled: boolean; reason: string[] }[];
   worker: { queued: number; dropped: number; storage_errors: number };
   exempt_hosts: ExemptHostItem[];
+  /** Null while address scores are off. */
+  scores: ScoresStatus | null;
   /** Null while forwarding is off. */
   forwarding: ForwardingStatus | null;
   /** `disabled`: Supervisor install, turned off by a failed contract. */
@@ -405,6 +435,14 @@ export interface ExemptHostItem {
   addresses: string[];
   /** Null for an IP address, or when not looked up yet. */
   looked_up_at: string | null;
+}
+
+export interface ScoresStatus {
+  state: "ok" | "daily_limit" | "rate_limited" | "failing" | "key_refused";
+  used_today: number;
+  queued: number;
+  paused_until: string | null;
+  last_error: string | null;
 }
 
 export interface ForwardingStatus {
@@ -463,6 +501,7 @@ export interface IntegrationsPage {
 export type SubscribeEvent =
   | { type: "login"; item: LoginItem }
   | { type: "change"; item: ChangeItem }
+  | { type: "score"; ip: string; score: ScoreItem }
   | { type: "unloaded" };
 
 /** WebSocket error codes the commands answer with. */

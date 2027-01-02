@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from .protection.exempt_hosts import ExemptHosts
     from .protection.policy import IpPolicy
     from .protection.throttle import UsernameGuard
+    from .scores import Scores
 
 
 @dataclass
@@ -42,6 +43,7 @@ class Runtime:
     username_guard: UsernameGuard | None = None
     alerts: Alerter | None = None
     forwarder: Forwarder | None = None
+    scores: Scores | None = None
     app_watcher: OutsideAppWatcher | None = None
     integrity: IntegrityScheduler | None = None
     forward_lock: asyncio.Lock = field(default_factory=asyncio.Lock)

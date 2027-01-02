@@ -355,6 +355,14 @@ describe("activity download", () => {
             username_typed: '=HYPERLINK("x")',
             ip: "203.0.113.7",
             hostname: "h.example",
+            score: {
+              score: 87,
+              reports: 2,
+              isp: null,
+              tor: false,
+              last_reported_at: null,
+              checked_at: "2026-10-24T09:15:02+00:00",
+            },
           }),
         ],
         next_before_id: null,
@@ -368,11 +376,12 @@ describe("activity download", () => {
     const lines = file?.body.split("\r\n") ?? [];
     expect(lines[0]).toBe(
       BOM +
-        "time,result,reason,username,user_exists,user,ip,country,hostname,source,client,user_agent,mfa_module,new_country,count",
+        "time,result,reason,username,user_exists,user,ip,country,hostname,source,client,user_agent,mfa_module,new_country,count,abuse_score",
     );
     expect(lines[1]).toContain(`"'=HYPERLINK(""x"")"`);
     expect(lines[1]).toContain("203.0.113.7");
     expect(lines[1]).toContain("h.example");
+    expect(lines[1]?.endsWith(",1,87")).toBe(true);
   });
 });
 

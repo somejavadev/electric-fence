@@ -15,6 +15,7 @@ import type {
   ChangeItem,
   HomeAssistant,
   LoginItem,
+  ScoreItem,
   SubscribeEvent,
   UnsubscribeFunc,
 } from "../types.ts";
@@ -158,6 +159,13 @@ export abstract class LiveView extends LitElement {
     this._scheduleRefresh();
   }
 
+  /** A new abuse score for an address. Refetched too, by default. */
+  protected _onScore(ip: string, score: ScoreItem): void {
+    void ip;
+    void score;
+    this._scheduleRefresh();
+  }
+
   /** Clear per-run flags (such as a Load more in flight) on every start. */
   protected _resetRun(): void {
     // Nothing by default.
@@ -260,6 +268,10 @@ export abstract class LiveView extends LitElement {
     }
     if (event.type === "unloaded") {
       this._markUnloaded();
+      return;
+    }
+    if (event.type === "score") {
+      this._onScore(event.ip, event.score);
       return;
     }
     this._onLive(event.item, event.type);
