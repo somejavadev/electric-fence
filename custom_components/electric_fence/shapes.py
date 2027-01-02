@@ -76,6 +76,8 @@ PostureItem::
                         {collector: str, reasons: [str]}
     storage_error       {storage_errors: int, last_error: str | null,
                          last_error_at: str | null}
+    exempt_host_failing {hosts: [str]}  (warning while a name keeps failing;
+                                         left out when no name is exempt)
     integration_files_changed
                         {integrations: [domain]}  (warning while any differ)
     integration_health  {removed: [domain], archived: [domain],
@@ -99,6 +101,15 @@ UserItem::
      last_login: LoginItem | null,                 # latest confirmed success
      sessions: [{id, client_name, client_id, token_type, created_at,
                  last_used_at, last_used_ip}]}     # newest first, no tokens
+
+ExemptHostItem (a host the user exempts from bans and slow-downs)::
+
+    {host: str,
+     state: "ok" | "pending"       # pending: not looked up yet
+            | "no_public_address"  # the name only has local addresses
+            | "failing",           # the last lookup failed
+     addresses: [str],             # exempt right now; IPv6 as a prefix
+     looked_up_at: str | null}     # null for an IP address, or not yet
 
 GeoStatus::
 
@@ -153,6 +164,7 @@ Commands::
           geo: GeoStatus | null,
           collectors: [{name: str, enabled: bool, reason: [str]}],
           worker: {queued: int, dropped: int, storage_errors: int},
+          exempt_hosts: ExemptHostItem[],
           forwarding: {state: "connected" | "failing", queued: int,
                        dropped: int, last_error: str | null} | null,
                        # null when forwarding is off
@@ -213,6 +225,7 @@ from .storage import AttackRow, BanRow, ChangeRow, LoginRow
 if TYPE_CHECKING:
     from .integrity.scheduler import IntegrationStatus
     from .protection.bans import BanView
+    from .protection.exempt_hosts import ExemptHostView
     from .protection.throttle import AttackView
 
 _LOGIN_FIELDS = tuple(f.name for f in fields(LoginRow))
@@ -276,6 +289,16 @@ def geo_status_item(status: GeoStatus | None) -> dict[str, Any] | None:
         "db_date": _value(status.db_date),
         "last_error": status.last_error,
         "attribution": status.attribution,
+    }
+
+
+def exempt_host_item(view: ExemptHostView) -> dict[str, Any]:
+    """Return an ExemptHostItem."""
+    return {
+        "host": view.host,
+        "state": view.state,
+        "addresses": list(view.addresses),
+        "looked_up_at": iso(view.looked_up_at),
     }
 
 

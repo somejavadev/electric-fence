@@ -2,7 +2,13 @@
 
 from datetime import timedelta
 
-from custom_components.electric_fence.settings import Settings
+import pytest
+
+from custom_components.electric_fence.settings import (
+    MAX_EXEMPT_HOSTS,
+    Settings,
+    parse_exempt_hosts,
+)
 
 
 def test_settings_defaults() -> None:
@@ -112,6 +118,49 @@ def test_settings_ignored_files_list() -> None:
     """A list of entries is accepted as well as a newline string."""
     s = Settings.from_options({"ignored_files": ["a/x", 3, "a/../y"]})
     assert s.ignored_files == ("a/x",)
+
+
+@pytest.mark.parametrize(
+    ("value", "hosts", "valid"),
+    [
+        ("", (), True),
+        ("Home.Example.org.\n a-b.example.org \n", None, True),
+        (["8.8.4.4", "2606:4700::1", "8.8.4.4"], None, True),
+        ("https://home.example.org", (), False),
+        ("home.example.org:8123", (), False),
+        ("home", (), False),
+        ("10.1", (), False),
+        ("8.8.4.0/24", (), False),
+        ("192.168.1.5\n8.8.4.4", ("8.8.4.4",), False),
+        ("100.64.0.1", (), False),
+        ("127.0.0.1", (), False),
+        ("::ffff:10.0.0.1", (), False),
+        ("fd00::1", (), False),
+        ("203.0.113.9", (), False),
+        ("fe80::1%eth0", (), False),
+        (["home.example.org", 3], ("home.example.org",), False),
+        (5, (), False),
+    ],
+)
+def test_parse_exempt_hosts(
+    value: object, hosts: tuple[str, ...] | None, valid: bool
+) -> None:
+    """Names with a dot and single public addresses are taken, each once."""
+    if hosts is None:
+        hosts = (
+            ("home.example.org", "a-b.example.org")
+            if isinstance(value, str)
+            else ("8.8.4.4", "2606:4700::1")
+        )
+    assert parse_exempt_hosts(value) == (hosts, valid)
+
+
+def test_parse_exempt_hosts_limit() -> None:
+    """More than the limit is refused in the form and cut when stored."""
+    value = [f"h{n}.example.org" for n in range(MAX_EXEMPT_HOSTS + 1)]
+    hosts, valid = parse_exempt_hosts(value)
+    assert len(hosts) == MAX_EXEMPT_HOSTS
+    assert valid is False
 
 
 def test_ignored_for() -> None:

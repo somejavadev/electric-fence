@@ -213,7 +213,11 @@ async def test_diagnostics_hide_forwarding(
 ) -> None:
     """The CA text is left out and the forward host is only set or empty."""
     monkeypatch.setattr("custom_components.electric_fence.HA_VERSION", MIN_HA_VERSION)
-    settings = Settings(forward_host="siem.example", forward_ca_pem="PEM-TEXT")
+    settings = Settings(
+        forward_host="siem.example",
+        forward_ca_pem="PEM-TEXT",
+        exempt_hosts=("8.8.4.4",),
+    )
     entry = MockConfigEntry(domain=DOMAIN, options=settings.to_options())
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -221,6 +225,7 @@ async def test_diagnostics_hide_forwarding(
     diag = await get_diagnostics_for_config_entry(hass, hass_client, entry)
     assert "forward_ca_pem" not in diag["settings"]
     assert diag["settings"]["forward_host"] == "set"
+    assert diag["settings"]["exempt_hosts"] == 1
     text = json.dumps(diag)
     assert "siem.example" not in text
     assert "PEM-TEXT" not in text

@@ -39,6 +39,7 @@ SECTIONS = {
         "ban_repeat_offenders",
         "ipv6_prefix",
         "exempt_local",
+        "exempt_hosts",
     ),
     "username_protection": (
         "username_protection",
@@ -83,8 +84,9 @@ TOP_LEVEL = (
 def _nest(flat: dict[str, Any]) -> dict[str, Any]:
     """Group flat settings the way the options form submits them."""
     flat = dict(flat)
-    if not isinstance(flat.get("ignored_files", ""), str):
-        flat["ignored_files"] = "\n".join(flat["ignored_files"])
+    for key in ("ignored_files", "exempt_hosts"):
+        if not isinstance(flat.get(key, ""), str):
+            flat[key] = "\n".join(flat[key])
     out = {k: flat[k] for k in TOP_LEVEL if k in flat}
     for name, keys in SECTIONS.items():
         out[name] = {k: flat[k] for k in keys if k in flat}
@@ -133,6 +135,7 @@ async def test_options_defaults_shown(
     for k in ("maxmind_account_id", "maxmind_license_key"):
         del expected[k]
     expected["ignored_files"] = ""
+    expected["exempt_hosts"] = ""
     expected["notify_targets"] = []
     assert defaults == expected
     assert {
@@ -898,3 +901,25 @@ async def test_cleared_text_fields_save_empty(
     assert setup_entry.options["forward_host"] == ""
     assert setup_entry.options["forward_ca_pem"] == ""
     assert setup_entry.options["ignored_files"] == ""
+
+
+async def test_exempt_hosts_checked_and_saved(
+    hass: HomeAssistant, setup_entry: MockConfigEntry
+) -> None:
+    """A URL and a local address are refused; names and addresses are saved."""
+    result = await _init(hass, setup_entry)
+    for wrong in ("https://home.example.org", "192.168.1.5"):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], _submit(GENERAL, exempt_hosts=wrong)
+        )
+        assert result["type"] is FlowResultType.FORM
+        assert result["errors"] == {"bans": "exempt_hosts_invalid"}
+    with patch("socket.getaddrinfo", return_value=[]):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            _submit(GENERAL, exempt_hosts="Home.example.org.\n\n8.8.4.4"),
+        )
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    settings = setup_entry.runtime_data.settings
+    assert settings.exempt_hosts == ("home.example.org", "8.8.4.4")

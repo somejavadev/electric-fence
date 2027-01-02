@@ -536,6 +536,7 @@ async def test_status_redacts_license_key(
         geoip_provider="maxmind",
         maxmind_account_id="123456",
         maxmind_license_key="SUPER-SECRET-KEY",
+        exempt_hosts=("8.8.4.4", "home.example.org"),
     )
     runtime.worker.dropped = 2
 
@@ -555,6 +556,20 @@ async def test_status_redacts_license_key(
         assert item["enabled"] is True
         assert item["reason"] == []
     assert res["worker"] == {"queued": 0, "dropped": 2, "storage_errors": 0}
+    assert res["exempt_hosts"] == [
+        {
+            "host": "8.8.4.4",
+            "state": "ok",
+            "addresses": ["8.8.4.4"],
+            "looked_up_at": None,
+        },
+        {
+            "host": "home.example.org",
+            "state": "pending",
+            "addresses": [],
+            "looked_up_at": None,
+        },
+    ]
 
 
 async def test_subscribe_pushes_new_records(

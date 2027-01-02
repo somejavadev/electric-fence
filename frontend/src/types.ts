@@ -204,6 +204,8 @@ export type PostureItem =
         dropped: number;
       }
     >
+  /** Exempt host names whose lookups keep failing. */
+  | PostureBase<"exempt_host_failing", { hosts: string[] }>
   /** Domains whose files differ from the official copy. */
   | PostureBase<"integration_files_changed", { integrations: string[] }>
   | PostureBase<
@@ -365,6 +367,8 @@ export interface Status {
     /** IPv6 failures and bans count per prefix of this length. */
     ipv6_prefix: number;
     exempt_local: boolean;
+    /** Host names and public IP addresses that are never banned or slowed down. */
+    exempt_hosts: string[];
     username_protection: boolean;
     attack_threshold: number;
     attack_min_ips: number;
@@ -386,10 +390,21 @@ export interface Status {
   geo: GeoStatus | null;
   collectors: { name: string; enabled: boolean; reason: string[] }[];
   worker: { queued: number; dropped: number; storage_errors: number };
+  exempt_hosts: ExemptHostItem[];
   /** Null while forwarding is off. */
   forwarding: ForwardingStatus | null;
   /** `disabled`: Supervisor install, turned off by a failed contract. */
   apps: "available" | "disabled" | "not_available";
+}
+
+/** A host the user exempts from bans and slow-downs. */
+export interface ExemptHostItem {
+  host: string;
+  state: "ok" | "pending" | "no_public_address" | "failing";
+  /** Exempt right now; IPv6 as a prefix ("2001:db8:1:2::/64"). */
+  addresses: string[];
+  /** Null for an IP address, or when not looked up yet. */
+  looked_up_at: string | null;
 }
 
 export interface ForwardingStatus {

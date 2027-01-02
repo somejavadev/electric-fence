@@ -71,6 +71,9 @@ async def async_check(
     async def forwarding() -> list[PostureItem]:
         return _forwarding_failing(runtime)
 
+    async def exempt_hosts() -> list[PostureItem]:
+        return _exempt_host_failing(runtime)
+
     async def integrations() -> list[PostureItem]:
         return _integration_checks(runtime)
 
@@ -83,6 +86,7 @@ async def async_check(
         ("collector_disabled", collectors),
         ("storage_error", storage),
         ("forwarding_failing", forwarding),
+        ("exempt_host_failing", exempt_hosts),
         ("integration_checks", integrations),
     ]
     items: list[PostureItem] = []
@@ -246,6 +250,13 @@ def _forwarding_failing(runtime: Runtime) -> list[PostureItem]:
             dropped=stats.dropped,
         )
     ]
+
+
+def _exempt_host_failing(runtime: Runtime) -> list[PostureItem]:
+    hosts = runtime.exempt_hosts
+    if hosts is None or (failing := hosts.keep_failing()) is None:
+        return []
+    return [_item("exempt_host_failing", "warning" if failing else "ok", hosts=failing)]
 
 
 def _integration_checks(runtime: Runtime) -> list[PostureItem]:

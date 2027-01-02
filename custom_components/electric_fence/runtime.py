@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from .integrity.scheduler import IntegrityScheduler
     from .notifier import Notifier
     from .protection.bans import BanManager
+    from .protection.exempt_hosts import ExemptHosts
     from .protection.policy import IpPolicy
     from .protection.throttle import UsernameGuard
 
@@ -36,6 +37,7 @@ class Runtime:
     geo_status: GeoStatus | None = None
     geo_updater: GeoUpdater | None = None
     bans: BanManager | None = None
+    exempt_hosts: ExemptHosts | None = None
     ip_policy: IpPolicy | None = None
     username_guard: UsernameGuard | None = None
     alerts: Alerter | None = None
